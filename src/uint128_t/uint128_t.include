@@ -60,7 +60,7 @@ class uint128_t{
         uint128_t(const T & rhs)
             : UPPER(0), LOWER(rhs)
         {
-            if (std::is_signed<T>::value) {
+            if constexpr (std::is_signed<T>::value) {
                 if (rhs < 0) {
                     UPPER = -1;
                 }

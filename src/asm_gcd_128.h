@@ -522,8 +522,8 @@ void gcd_128(
         APPEND_M(str( "MOV `tmp_1, `tmp_3" ));
         APPEND_M(str("#:", cmoveq_label2));
 #else
-        APPEND_M(str( "CMOVEQ `tmp_0, `ab_0_0" ));
-        APPEND_M(str( "CMOVEQ `tmp_1, `tmp_3" ));
+        APPEND_M(str( "CMOVE `tmp_0, `ab_0_0" ));
+        APPEND_M(str( "CMOVE `tmp_1, `tmp_3" ));
 #endif
 
         //tmp_0=[first set bit index in tmp_0]

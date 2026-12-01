@@ -226,6 +226,12 @@ class hash256_one_by_one {
         byte_t temp[64];
         std::fill(temp, temp + 64, 0);
         std::size_t remains = buffer_size_;
+        // This branch is never taken (`remains` is always lower than 64),
+        // but it keeps GCC from reporting a false-positive
+        // -Wstringop-overflow. Matches upstream PicoSHA2 c6eed3489d9d.
+        if (remains >= 64) {
+            remains = 63;
+        }
         std::copy_n(buffer_.begin(), remains, temp);
         temp[remains] = 0x80;
 

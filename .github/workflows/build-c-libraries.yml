@@ -77,6 +77,26 @@ jobs:
       shell: bash
       run: bash scripts/get-mpir-gc-x64.sh
 
+    - name: Install LLVM 22 and Ninja on Windows
+      if: matrix.os.matrix == 'windows'
+      shell: pwsh
+      run: ./scripts/setup-windows-clang.ps1
+
+    - name: Set up Windows SDK and CRT for clang-cl
+      if: matrix.os.matrix == 'windows'
+      uses: step-security/msvc-dev-cmd@v1.13.1
+      with:
+        arch: x64
+        toolset: '14.44'
+
+    - name: Configure Windows compiler
+      if: matrix.os.matrix == 'windows'
+      shell: pwsh
+      run: |
+        "CMAKE_GENERATOR=Ninja" >> $env:GITHUB_ENV
+        "CC=clang-cl" >> $env:GITHUB_ENV
+        "CXX=clang-cl" >> $env:GITHUB_ENV
+
     - name: Build
       working-directory: src
       env:

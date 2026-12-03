@@ -138,7 +138,7 @@ client and tests also requires Boost headers.
 Windows Python and Rust bindings use clang-cl from LLVM 22 and Ninja. Install LLVM 22, Ninja,
 and the Visual Studio C++ build tools, then build from an x64 developer shell
 with LLVM's `bin` directory on `PATH`. These builds use native signed and
-unsigned 128-bit integers instead of the bundled `uint128_t` library.
+unsigned 128-bit integers, as do all other builds.
 
 ```bash
 python3 -m venv venv

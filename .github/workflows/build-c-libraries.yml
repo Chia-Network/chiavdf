@@ -23,7 +23,40 @@ permissions:
   id-token: write
 
 jobs:
+  # Private pushes that only mirror public main skip the build, and Dependabot pull requests
+  # on a private repo skip it too. On a public repo this job is skipped and the rest of the
+  # workflow is unchanged.
+  public-sync:
+    name: "private only: public sync"
+    if: github.repository_owner == 'Chia-Network' && github.event.repository.visibility == 'private' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          # The fetch of public main below needs no token, so none is left in the git config
+          persist-credentials: false
+
+      - name: Skip when the tree matches public main
+        id: check
+        run: |
+          git fetch --depth=1 https://github.com/Chia-Network/chiavdf.git +refs/heads/main:refs/remotes/public/main
+          if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'public/main^{tree}')" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Tree matches public main; skipping the build."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build-c-libraries:
+    needs: public-sync
+    if: |
+      !cancelled() &&
+      (needs.public-sync.result == 'skipped' || needs.public-sync.result == 'failure' || needs.public-sync.outputs.skip != 'true') &&
+      !(github.event.repository.visibility == 'private' && github.event.pull_request.user.login == 'dependabot[bot]')
     name: C Libraries - ${{ matrix.os.name }} ${{ matrix.arch.name }}
     runs-on: ${{ matrix.os.runs-on[matrix.arch.matrix] }}
     strategy:

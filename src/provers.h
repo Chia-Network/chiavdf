@@ -4,6 +4,36 @@
 #include "prover_base.hpp"
 #include "callback.h"
 
+// Owns a prover worker thread. Start() is single-shot and Join() is idempotent.
+// These methods must be called from the prover's owner thread. The owner must
+// join the worker before destruction.
+class ProverWorker {
+  public:
+    ProverWorker() = default;
+
+    ProverWorker(const ProverWorker&) = delete;
+    ProverWorker& operator=(const ProverWorker&) = delete;
+
+    template <typename Fn>
+    void Start(Fn fn) {
+        if (started) {
+            return;
+        }
+        worker = std::thread(fn);
+        started = true;
+    }
+
+    void Join() {
+        if (worker.joinable()) {
+            worker.join();
+        }
+    }
+
+  private:
+    std::thread worker;
+    bool started = false;
+};
+
 class OneWesolowskiProver : public Prover {
   public:
     OneWesolowskiProver(Segment segm, integer D, form* intermediates, std::atomic<bool>& stop_signal)
@@ -58,18 +88,7 @@ class TwoWesolowskiProver : public Prover{
     }
 
     void start() {
-        if (worker.joinable()) {
-            return;
-        }
-        try {
-            worker = std::thread([this] { GenerateProof(); });
-        } catch (const std::system_error& e) {
-#ifndef NDEBUG
-            std::cout << "Warning: Could not start proof thread: " << e.what() << "\n";
-            std::cout << "Aborting proof start to avoid synchronous fallback latency.\n" << std::flush;
-#endif
-            throw;
-        }
+        worker.Start([this] { GenerateProof(); });
     }
 
     virtual form GetForm(uint64_t i) {
@@ -78,9 +97,7 @@ class TwoWesolowskiProver : public Prover{
     }
 
     void stop() {
-        if (worker.joinable()) {
-            worker.join();
-        }
+        worker.Join();
     }
 
     bool PerformExtraStep() {
@@ -95,7 +112,7 @@ class TwoWesolowskiProver : public Prover{
     TwoWesolowskiCallback* weso;
     std::atomic<bool>& stop_signal;
     uint64_t done_iterations;
-    std::thread worker;
+    ProverWorker worker;
 };
 
 extern bool new_event;
@@ -118,14 +135,10 @@ class InterruptableProver: public Prover {
             l = (segm.length >> 18);
         is_paused = false;
         is_fully_finished = false;
-        joined = false;
     }
 
     ~InterruptableProver() {
-        if (!joined) {
-            th->join();
-        }
-        delete(th);
+        stop();
     }
 
     form GetForm(uint64_t i) {
@@ -133,21 +146,18 @@ class InterruptableProver: public Prover {
     }
 
     void start() {
-        th = new std::thread([this] { GenerateProof(); });
+        worker.Start([this] { GenerateProof(); });
     }
 
+    // Owner-thread only; safe to call repeatedly.
     void stop() {
         {
             std::lock_guard<std::mutex> lk(m);
             is_finished = true;
             is_fully_finished = true;
-            if (is_paused) {
-                is_paused = false;
-            }
         }
         cv.notify_one();
-        th->join();
-        joined = true;
+        worker.Join();
     }
 
     bool PerformExtraStep() {
@@ -156,9 +166,9 @@ class InterruptableProver: public Prover {
         }
         std::unique_lock<std::mutex> lk(m);
         cv.wait(lk, [&] {
-            return !is_paused;
+            return !is_paused || is_finished;
         });
-        return true;
+        return !is_finished;
     }
 
     void pause() {
@@ -196,15 +206,14 @@ class InterruptableProver: public Prover {
     }
 
   private:
-    std::thread* th;
     FastAlgorithmCallback* weso;
     std::condition_variable cv;
     std::mutex m;
     bool is_paused;
     std::atomic<bool> is_fully_finished;
-    bool joined;
     uint64_t done_iterations;
     int bucket;
+    ProverWorker worker;
 };
 
 #endif // PROVERS_H

@@ -37,6 +37,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
+          # The fetch of public main below needs no token, so none is left in the git config
+          persist-credentials: false
 
       - name: Skip when the tree matches public main
         id: check

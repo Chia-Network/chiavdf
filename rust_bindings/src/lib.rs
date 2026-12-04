@@ -1,3 +1,30 @@
+//! Rust bindings for Chia's class group verifiable delay function (VDF).
+//!
+//! Use [`create_discriminant`] to derive a discriminant from a seed, [`prove`]
+//! to compute a VDF output and Wesolowski proof, and [`verify_n_wesolowski`]
+//! to verify the result. Discriminants are represented by their unsigned,
+//! big-endian magnitudes; class group elements use the library's canonical
+//! 100-byte serialized form.
+//!
+//! # Example
+//!
+//! ```
+//! use chiavdf::{create_discriminant, prove, verify_n_wesolowski};
+//!
+//! let challenge = b"example VDF challenge";
+//! let mut discriminant = [0; 128]; // 1024 bits
+//! assert!(create_discriminant(challenge, &mut discriminant));
+//!
+//! // The default class group generator is 0x08 followed by 99 zero bytes.
+//! let mut x = [0; 100];
+//! x[0] = 0x08;
+//! let iterations = 10;
+//! let proof = prove(challenge, &x, 1024, iterations).expect("proof generation failed");
+//! assert!(verify_n_wesolowski(
+//!     &discriminant, &x, &proof, iterations, 0,
+//! ));
+//! ```
+
 #![allow(non_camel_case_types)]
 #![allow(non_snake_case)]
 #![allow(dead_code)]
@@ -9,6 +36,15 @@ mod bindings {
     include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 }
 
+/// Deterministically derives a negative discriminant from `seed`.
+///
+/// `seed` must be nonempty. The length of `result` selects the discriminant
+/// size in bytes and must be between 1 and 128 inclusive (8 to 1024 bits).
+/// On success, `result` contains the discriminant's unsigned, big-endian
+/// magnitude, without a sign byte.
+///
+/// Returns `true` on success, or `false` for invalid inputs or an error in the
+/// underlying C++ implementation. Only use the output when this returns `true`.
 pub fn create_discriminant(seed: &[u8], result: &mut [u8]) -> bool {
     // SAFETY: The length of each individual array is passed in as to prevent buffer overflows.
     // Exceptions are handled on the C++ side and None is returned if so.
@@ -22,6 +58,22 @@ pub fn create_discriminant(seed: &[u8], result: &mut [u8]) -> bool {
     }
 }
 
+/// Verifies a VDF output and an optionally recursive Wesolowski proof.
+///
+/// # Arguments
+///
+/// * `discriminant`: unsigned, big-endian magnitude of the negative discriminant,
+///   as returned by [`create_discriminant`], occupying 1 to 128 bytes.
+/// * `x_s`: initial class group element in canonical 100-byte serialized form.
+/// * `proof`: serialized VDF output followed by the proof data. For `recursion`
+///   equal to zero, this is the 200-byte blob returned by [`prove`].
+/// * `num_iterations`: total number of repeated squarings claimed by the proof.
+/// * `recursion`: number of additional proof segments in `proof`. Use zero for
+///   proofs produced by [`prove`].
+///
+/// Returns `true` only if verification succeeds. Returns `false` for an invalid
+/// proof, malformed inputs (including an `x_s` length other than 100), a proof
+/// length inconsistent with `recursion`, or an error in the C++ implementation.
 pub fn verify_n_wesolowski(
     discriminant: &[u8],
     x_s: &[u8],
@@ -48,6 +100,28 @@ pub fn verify_n_wesolowski(
     }
 }
 
+/// Computes a VDF output and a nonrecursive Wesolowski proof.
+///
+/// # Arguments
+///
+/// * `challenge`: nonempty seed used to derive the discriminant, matching the
+///   seed supplied to [`create_discriminant`] when preparing to verify.
+/// * `x_s`: initial class group element in canonical 100-byte serialized form,
+///   valid for the derived discriminant. The default generator is `0x08`
+///   followed by 99 zero bytes.
+/// * `discriminant_size_bits`: discriminant size, a positive multiple of eight
+///   no greater than 1024. For verification, allocate this many bits divided by
+///   eight as the output buffer for [`create_discriminant`].
+/// * `num_iterations`: number of repeated squarings to perform.
+///
+/// Returns a 200-byte blob containing the serialized output element followed by
+/// the serialized proof element, each 100 bytes. Pass the entire blob to
+/// [`verify_n_wesolowski`] with the same initial element and iteration count,
+/// and `recursion` set to zero.
+///
+/// Returns [`None`] for invalid inputs or a failure reported by the underlying
+/// C++ prover. This call runs synchronously; its computation and memory usage
+/// grow with the iteration count.
 pub fn prove(
     challenge: &[u8],
     x_s: &[u8],

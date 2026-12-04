@@ -72,34 +72,6 @@ endif()
 if(WIN32)
   add_compile_definitions(CHIA_WINDOWS NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
 
-  # Single source of truth for Windows 128-bit integer backend (see include.h).
-  set(CHIAVDF_USE_UINT128_T_FALLBACK 1)
-
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    include(CheckCXXSourceCompiles)
-    check_cxx_source_compiles("
-      int main() {
-        unsigned __int128 x = 0;
-        __int128 y = -1;
-        static_assert(sizeof(x) == 16 && sizeof(y) == 16);
-        (void)x;
-        (void)y;
-        return 0;
-      }
-    " CHIAVDF_WINDOWS_NATIVE_UINT128)
-    if(CHIAVDF_WINDOWS_NATIVE_UINT128)
-      set(CHIAVDF_USE_UINT128_T_FALLBACK 0)
-    endif()
-  endif()
-
-  add_compile_definitions(CHIAVDF_USE_UINT128_T_FALLBACK=${CHIAVDF_USE_UINT128_T_FALLBACK})
-
-  if(CHIAVDF_USE_UINT128_T_FALLBACK)
-    message(STATUS "Windows 128-bit integers: uint128_t fallback")
-  else()
-    message(STATUS "Windows 128-bit integers: native unsigned __int128")
-  endif()
-
   if(CHIAVDF_GMP_PREFIX)
     find_path(GMP_INCLUDES NAMES gmp.h PATHS "${CHIAVDF_GMP_PREFIX}/include" NO_DEFAULT_PATH)
     find_library(GMP_LIBRARIES NAMES gmp PATHS "${CHIAVDF_GMP_PREFIX}/lib" NO_DEFAULT_PATH)
@@ -174,13 +146,6 @@ endif()
 set(VDF_COMMON_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
 )
-if(WIN32)
-  if(CHIAVDF_USE_UINT128_T_FALLBACK)
-    list(APPEND VDF_COMMON_SOURCES
-      ${CMAKE_CURRENT_SOURCE_DIR}/uint128_t/uint128_t.cpp
-    )
-  endif()
-endif()
 
 set(VDF_ASM_SOURCES)
 if(ENABLE_GNU_ASM AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i[3-6]86)$"))
@@ -678,10 +643,6 @@ if(BUILD_CHIAVDFC)
           ${CMAKE_CURRENT_SOURCE_DIR}/c_bindings/c_wrapper.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
   )
-  if(WIN32 AND CHIAVDF_USE_UINT128_T_FALLBACK)
-    target_sources(chiavdfc_shared PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/uint128_t/uint128_t.cpp)
-    target_sources(chiavdfc_static PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/uint128_t/uint128_t.cpp)
-  endif()
   target_compile_definitions(chiavdfc_shared PRIVATE ${VDF_COMMON_DEFINITIONS})
   target_compile_definitions(chiavdfc_static PRIVATE ${VDF_COMMON_DEFINITIONS})
   target_link_libraries(chiavdfc_shared ${GMP_LIBRARIES} ${GMPXX_LIBRARIES})

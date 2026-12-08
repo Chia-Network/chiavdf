@@ -114,6 +114,7 @@ jobs:
     - name: Build and test (Linux)
       if: matrix.os.matrix == 'ubuntu'
       env:
+        PIPX_HOME: ${{ runner.temp }}/pipx
         CIBW_BUILD: ${{ matrix.python.cibw-build }}
         CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.python.manylinux }}
         CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.python.manylinux }}
@@ -124,6 +125,7 @@ jobs:
     - name: Build and test (macOS)
       if: matrix.os.matrix == 'macos'
       env:
+        PIPX_HOME: ${{ runner.temp }}/pipx
         CIBW_BUILD: ${{ matrix.python.cibw-build }}
         CIBW_ARCHS_MACOS: ${{ matrix.os.cibw-archs-macos[matrix.arch.matrix] }}
         CIBW_ENABLE: cpython-prerelease

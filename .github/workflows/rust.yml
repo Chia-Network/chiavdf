@@ -281,6 +281,8 @@ jobs:
   build_crate:
     name: Build crate
     needs: [lint, test]
+    # The private-only sync job can be skipped even when lint and test pass.
+    if: !cancelled() && needs.lint.result == 'success' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

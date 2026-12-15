@@ -123,74 +123,14 @@ class PulmarkReducer {
     }
 };
 
-// One left-to-right walk. Width 1 does not build x^2..x^15. Width 4 does.
-// Exponent 0 is the identity. GMP reports that zero has bit length 1, so a
-// length check alone would reduce the input instead of returning the identity.
-template <int Width>
-form FastPowFormNucompWidth(form x, integer &D, integer num_iterations, integer &L, PulmarkReducer& reducer)
-{
-    static_assert(Width == 1 || Width == 4, "only the one-bit and four-bit walks are used");
-    if (mpz_sgn(num_iterations.impl) < 0) {
-        throw std::invalid_argument("FastPowFormNucomp exponent must be non-negative");
-    }
-    if (!mpz_sgn(num_iterations.impl)) {
-        return form::identity(D);
-    }
-
-    const int max_size = -D.impl->_mp_size / 2;
-    auto reduce_if_large = [&](form& f) {
-        if (f.a.impl->_mp_size > max_size) {
-            reducer.reduce(f);
-        }
-    };
-
-    constexpr int kTable = 1 << Width;
-    form table[kTable];
-    // Slot 0 is unused. A zero digit skips the multiply, and the leading digit
-    // includes the top bit so it is not zero. The default form is (0, 0, 0);
-    // reading it would divide by zero.
-    table[1] = x;
-    for (int i = 2; i < kTable; ++i) {
-        nucomp_form(table[i], table[i - 1], x, D, L);
-        reduce_if_large(table[i]);
-    }
-
-    const int nbits = num_iterations.num_bits();
-    int index = nbits - 1;
-    auto take_bits = [&](int count) {
-        unsigned digit = 0;
-        for (int i = 0; i < count; ++i) {
-            digit = (digit << 1) | static_cast<unsigned>(num_iterations.get_bit(index));
-            --index;
-        }
-        return digit;
-    };
-
-    const int first_width = (nbits % Width == 0) ? Width : (nbits % Width);
-    const unsigned first_digit = take_bits(first_width);
-    assert(first_digit != 0);
-    form res = table[first_digit];
-
-    while (index >= 0) {
-        for (int i = 0; i < Width; ++i) {
-            nudupl_form(res, res, D, L);
-            reduce_if_large(res);
-        }
-        const unsigned digit = take_bits(Width);
-        if (digit != 0) {
-            assert(digit < static_cast<unsigned>(kTable));
-            nucomp_form(res, res, table[digit], D, L);
-            reduce_if_large(res);
-        }
-    }
-
-    reducer.reduce(res);
-    return res;
-}
-
-// Header checks use a 264-bit exponent. Proof construction stays under about 2^13.
-// A dense exponent pays back the 14-entry table at roughly 56 bits, so 64 sits
-// above every proof-builder call and on the fast side of the header check.
+// x^n, one bit at a time, left to right. Exponent 0 is the identity. GMP
+// reports that zero has bit length 1, so a length check alone would reduce
+// the input instead of returning the identity.
+//
+// Header checks use FastPowFormNucompPair. Proof construction calls this with
+// 2^k and with bucket indexes. ApproximateParameters keeps k at most 37 for
+// every uint64 iteration count, so those exponents stay under 64 bits. A
+// wider window does not pay for itself there.
 form FastPowFormNucomp(form x, integer &D, integer num_iterations, integer &L, PulmarkReducer& reducer)
 {
     if (mpz_sgn(num_iterations.impl) < 0) {
@@ -199,10 +139,89 @@ form FastPowFormNucomp(form x, integer &D, integer num_iterations, integer &L, P
     if (!mpz_sgn(num_iterations.impl)) {
         return form::identity(D);
     }
-    if (num_iterations.num_bits() < 64) {
-        return FastPowFormNucompWidth<1>(x, D, num_iterations, L, reducer);
+    const int max_size = -D.impl->_mp_size / 2;
+    auto reduce_if_large = [&](form& f) {
+        if (f.a.impl->_mp_size > max_size) {
+            reducer.reduce(f);
+        }
+    };
+    form res = x;
+    for (int index = num_iterations.num_bits() - 2; index >= 0; --index) {
+        nudupl_form(res, res, D, L);
+        reduce_if_large(res);
+        if (num_iterations.get_bit(index)) {
+            nucomp_form(res, res, x, D, L);
+            reduce_if_large(res);
+        }
     }
-    return FastPowFormNucompWidth<4>(x, D, num_iterations, L, reducer);
+    reducer.reduce(res);
+    return res;
+}
+
+// x^a * y^b in one left-to-right walk, two bits of each exponent per step.
+// The result is normalized the same way form operator* normalizes the old
+// two-walk product. Both exponents zero returns the identity.
+form FastPowFormNucompPair(const form& x, integer a, const form& y, integer b, integer& D, integer& L, PulmarkReducer& reducer)
+{
+    if (mpz_sgn(a.impl) < 0 || mpz_sgn(b.impl) < 0) {
+        throw std::invalid_argument("FastPowFormNucompPair exponent must be non-negative");
+    }
+    if (!mpz_sgn(a.impl) && !mpz_sgn(b.impl)) {
+        return form::identity(D);
+    }
+    const int max_size = -D.impl->_mp_size / 2;
+    auto reduce_if_large = [&](form& value) {
+        if (value.a.impl->_mp_size > max_size) {
+            reducer.reduce(value);
+        }
+    };
+
+    // table[i][j] = x^i * y^j. Slot [0][0] is never read: the leading digit
+    // holds the top bit of the longer exponent, and a zero digit skips the multiply.
+    form table[4][4];
+    table[1][0] = x;
+    table[0][1] = y;
+    for (int i = 2; i < 4; ++i) {
+        nucomp_form(table[i][0], table[i - 1][0], x, D, L);
+        reduce_if_large(table[i][0]);
+        nucomp_form(table[0][i], table[0][i - 1], y, D, L);
+        reduce_if_large(table[0][i]);
+    }
+    for (int i = 1; i < 4; ++i) {
+        for (int j = 1; j < 4; ++j) {
+            nucomp_form(table[i][j], table[i][0], table[0][j], D, L);
+            reduce_if_large(table[i][j]);
+        }
+    }
+
+    int index = std::max(a.num_bits(), b.num_bits()) - 1;
+    unsigned da = 0;
+    unsigned db = 0;
+    auto take_digits = [&](int count) {
+        da = 0;
+        db = 0;
+        for (int step = 0; step < count; ++step, --index) {
+            da = (da << 1) | static_cast<unsigned>(a.get_bit(index));
+            db = (db << 1) | static_cast<unsigned>(b.get_bit(index));
+        }
+    };
+
+    take_digits(index % 2 + 1);
+    form res = table[da][db];
+    while (index >= 0) {
+        nudupl_form(res, res, D, L);
+        reduce_if_large(res);
+        nudupl_form(res, res, D, L);
+        reduce_if_large(res);
+        take_digits(2);
+        if (da | db) {
+            nucomp_form(res, res, table[da][db], D, L);
+            reduce_if_large(res);
+        }
+    }
+    reducer.reduce(res);
+    res.reduce();
+    return res;
 }
 
 # endif // PROOF_COMMON_H

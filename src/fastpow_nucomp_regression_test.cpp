@@ -43,16 +43,6 @@ inline form ClassicalPow(form const& base, integer& D, integer const& exponent)
     return result;
 }
 
-inline form FastPowFormNucompWidth1(form x, integer& D, integer num_iterations, integer& L, PulmarkReducer& reducer)
-{
-    return FastPowFormNucompWidth<1>(x, D, num_iterations, L, reducer);
-}
-
-inline form FastPowFormNucompWidth4(form x, integer& D, integer num_iterations, integer& L, PulmarkReducer& reducer)
-{
-    return FastPowFormNucompWidth<4>(x, D, num_iterations, L, reducer);
-}
-
 inline bool FormsEqual(form const& left, form const& right)
 {
     return left.a == right.a && left.b == right.b && left.c == right.c;
@@ -73,13 +63,11 @@ inline form ReducedPow(
 
 inline bool PowPathsMatch(form const& base, integer& D, integer const& exponent, integer& L, std::string& error, char const* label)
 {
-    form one = ReducedPow(FastPowFormNucompWidth1, base, D, exponent, L);
-    form window = ReducedPow(FastPowFormNucompWidth4, base, D, exponent, L);
     form dispatched = ReducedPow(FastPowFormNucomp, base, D, exponent, L);
     form classical = ClassicalPow(base, D, exponent);
     PulmarkReducer reducer;
     reducer.reduce(classical);
-    if (!FormsEqual(one, classical) || !FormsEqual(window, classical) || !FormsEqual(dispatched, classical)) {
+    if (!FormsEqual(dispatched, classical)) {
         error = std::string("pow mismatch at ") + label;
         return false;
     }
@@ -255,7 +243,7 @@ inline bool RunFastPowNucompChecks(std::string& error)
         }
     }
 
-    // 63 bits stays on the one-bit walk. 64 bits is the first window exponent.
+    // The single walk is one bit at every length. These two sit where the old cutoff was.
     integer bits63 = integer(1) << 62;
     integer bits64 = integer(1) << 63;
     if (bits63.num_bits() != 63 || bits64.num_bits() != 64) {
@@ -268,7 +256,7 @@ inline bool RunFastPowNucompChecks(std::string& error)
     if (!PowPathsMatch(base, D, bits64, L, error, "64-bit")) {
         return false;
     }
-    // Identity to a short exponent and to the first window exponent stays the identity.
+    // Identity to a short exponent and to a 64-bit exponent stays the identity.
     for (integer const& id_exp : {integer(17), bits63, bits64}) {
         form id_pow = ReducedPow(FastPowFormNucomp, identity, D, id_exp, L);
         if (!FormsEqual(id_pow, identity) || !PowPathsMatch(identity, D, id_exp, L, error, "identity base")) {
@@ -278,8 +266,8 @@ inline bool RunFastPowNucompChecks(std::string& error)
             return false;
         }
     }
-    // First window chunk has width 1, 2, 3, and 4. Powers of two keep later digits at 0.
-    // All-ones keeps every digit at 15.
+    // Lengths just past 64 bits. Powers of two leave the low bits clear.
+    // All-ones sets every bit.
     for (int bits = 65; bits <= 68; ++bits) {
         integer power = integer(1) << (bits - 1);
         integer all_ones = (integer(1) << bits) - integer(1);
@@ -336,18 +324,16 @@ inline bool RunFastPowNucompChecks(std::string& error)
     }
 
     for (integer const& negative : {integer(-1), integer(-16), -(integer(1) << 100)}) {
-        for (auto* pow : {FastPowFormNucomp, FastPowFormNucompWidth1, FastPowFormNucompWidth4}) {
-            bool threw = false;
-            try {
-                PulmarkReducer local;
-                pow(base, D, negative, L, local);
-            } catch (std::invalid_argument const&) {
-                threw = true;
-            }
-            if (!threw) {
-                error = "negative exponent did not throw";
-                return false;
-            }
+        bool threw = false;
+        try {
+            PulmarkReducer local;
+            FastPowFormNucomp(base, D, negative, L, local);
+        } catch (std::invalid_argument const&) {
+            threw = true;
+        }
+        if (!threw) {
+            error = "negative exponent did not throw";
+            return false;
         }
     }
 
@@ -482,4 +468,76 @@ inline bool RunFastPowNucompChecks(std::string& error)
 TEST(FastPowNucompRegression, OneBitWindowBoundaryAliasKnownProofAndThreads) {
     std::string error;
     EXPECT_TRUE(RunFastPowNucompChecks(error)) << error;
+}
+
+inline form TwoWalkProduct(const form& x, integer a, const form& y, integer b, integer& D, integer& L)
+{
+    PulmarkReducer reducer;
+    form left = FastPowFormNucomp(x, D, a, L, reducer);
+    form right = FastPowFormNucomp(y, D, b, L, reducer);
+    return left * right;
+}
+
+inline form PairProduct(const form& x, integer a, const form& y, integer b, integer& D, integer& L)
+{
+    PulmarkReducer reducer;
+    return FastPowFormNucompPair(x, a, y, b, D, L, reducer);
+}
+
+inline bool PairMatchesTwoWalk(const form& x, integer a, const form& y, integer b, integer& D, integer& L, std::string& error, char const* label)
+{
+    form pair = PairProduct(x, a, y, b, D, L);
+    form two = TwoWalkProduct(x, a, y, b, D, L);
+    if (!FormsEqual(pair, two)) {
+        error = std::string("pair mismatch at ") + label;
+        return false;
+    }
+    return true;
+}
+
+TEST(FastPowNucompRegression, PairMatchesTwoWalksRaw) {
+    std::vector<uint8_t> seed{1, 2, 3, 4, 5, 6, 7, 8};
+    std::string error;
+    const int sizes[] = {16, 24, 32, 1024};
+    const int exponents[] = {0, 1, 2, 3, 5, 17, 1 << 10, 1 << 20};
+    for (int bits : sizes) {
+        integer D = CreateDiscriminant(seed, bits);
+        integer L = root(-D, 4);
+        form g = form::generator(D);
+        form id = form::identity(D);
+        form inv = g.inverse();
+        form bases_x[] = {g, id, inv, g};
+        form bases_y[] = {g, g, g, inv};
+        char const* names[] = {"g,g", "id,g", "inv,g", "g,inv"};
+        for (int bi = 0; bi < 4; ++bi) {
+            for (int ea : exponents) {
+                for (int eb : exponents) {
+                    std::string label = std::to_string(bits) + " " + names[bi] + " " + std::to_string(ea) + "," + std::to_string(eb);
+                    EXPECT_TRUE(PairMatchesTwoWalk(bases_x[bi], integer(ea), bases_y[bi], integer(eb), D, L, error, label.c_str())) << error;
+                }
+            }
+        }
+        integer wide = (integer(1) << 263) + (integer(1) << 20) + integer(15);
+        EXPECT_TRUE(PairMatchesTwoWalk(g, wide, inv, integer(3), D, L, error, "wide vs inverse")) << error;
+        EXPECT_TRUE(PairMatchesTwoWalk(g, integer(3), id, wide, D, L, error, "wide on y, identity")) << error;
+        EXPECT_TRUE(PairMatchesTwoWalk(g, integer(9), inv, integer(9), D, L, error, "inverse product")) << error;
+        // Top bit set, like the prime GetB returns. Not itself prime; the walk never tests that.
+        integer challenge = (integer(1) << 263) + integer(0x1d);
+        for (uint64_t iters : {1ull, 64ull, 129499136ull}) {
+            integer residue = FastPow(2, iters, challenge);
+            std::string forward = std::to_string(bits) + " B,r " + std::to_string(iters);
+            std::string reverse = std::to_string(bits) + " r,B " + std::to_string(iters);
+            EXPECT_TRUE(PairMatchesTwoWalk(g, challenge, inv, residue, D, L, error, forward.c_str())) << error;
+            EXPECT_TRUE(PairMatchesTwoWalk(inv, residue, g, challenge, D, L, error, reverse.c_str())) << error;
+        }
+        form identity_product = PairProduct(g, integer(9), inv, integer(9), D, L);
+        form normalized_identity = form::identity(D);
+        EXPECT_TRUE(FormsEqual(identity_product, normalized_identity)) << "identity not normalized at " << bits;
+    }
+    PulmarkReducer reducer;
+    integer D = CreateDiscriminant(seed, 64);
+    integer L = root(-D, 4);
+    form g = form::generator(D);
+    EXPECT_THROW(FastPowFormNucompPair(g, integer(-1), g, integer(1), D, L, reducer), std::invalid_argument);
+    EXPECT_THROW(FastPowFormNucompPair(g, integer(1), g, integer(-1), D, L, reducer), std::invalid_argument);
 }

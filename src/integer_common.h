@@ -261,7 +261,7 @@ struct integer {
         }
     }
 
-    bool get_bit(int index) {
+    bool get_bit(int index) const {
         return mpz_tstbit(impl, index);
     }
 

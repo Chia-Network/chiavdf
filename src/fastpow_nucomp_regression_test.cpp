@@ -63,11 +63,11 @@ inline form ReducedPow(
 
 inline bool PowPathsMatch(form const& base, integer& D, integer const& exponent, integer& L, std::string& error, char const* label)
 {
-    form dispatched = ReducedPow(FastPowFormNucomp, base, D, exponent, L);
+    form fast = ReducedPow(FastPowFormNucomp, base, D, exponent, L);
     form classical = ClassicalPow(base, D, exponent);
     PulmarkReducer reducer;
     reducer.reduce(classical);
-    if (!FormsEqual(dispatched, classical)) {
+    if (!FormsEqual(fast, classical)) {
         error = std::string("pow mismatch at ") + label;
         return false;
     }
@@ -243,11 +243,11 @@ inline bool RunFastPowNucompChecks(std::string& error)
         }
     }
 
-    // The single walk is one bit at every length. These two sit where the old cutoff was.
+    // Exponents of exactly 63 and 64 bits, around the machine word length.
     integer bits63 = integer(1) << 62;
     integer bits64 = integer(1) << 63;
     if (bits63.num_bits() != 63 || bits64.num_bits() != 64) {
-        error = "bit-length cutoff fixtures are not 63 and 64 bits";
+        error = "word-length fixtures are not 63 and 64 bits";
         return false;
     }
     if (!PowPathsMatch(base, D, bits63, L, error, "63-bit")) {
@@ -272,21 +272,21 @@ inline bool RunFastPowNucompChecks(std::string& error)
         integer power = integer(1) << (bits - 1);
         integer all_ones = (integer(1) << bits) - integer(1);
         if (power.num_bits() != bits || all_ones.num_bits() != bits) {
-            error = "window-width fixture has an unexpected bit length";
+            error = "word-length fixture has an unexpected bit length";
             return false;
         }
-        if (!PowPathsMatch(base, D, power, L, error, "window width power of two") ||
-            !PowPathsMatch(base, D, all_ones, L, error, "window width all ones")) {
+        if (!PowPathsMatch(base, D, power, L, error, "past word length power of two") ||
+            !PowPathsMatch(base, D, all_ones, L, error, "past word length all ones")) {
             error += " bits " + std::to_string(bits);
             return false;
         }
     }
 
-    // Top bit set, low nibble 0, and not a pure power of two.
+    // Top bit set, low bits clear, and not a pure power of two.
     integer header_shape = (integer(1) << 263) + (integer(1) << 8);
     if (header_shape.num_bits() != 264 || header_shape.get_bit(0) || header_shape.get_bit(1) ||
         header_shape.get_bit(2) || header_shape.get_bit(3) || !header_shape.get_bit(263)) {
-        error = "264-bit fixture does not have the top bit set and the low nibble clear";
+        error = "264-bit fixture does not have the top bit set and the low bits clear";
         return false;
     }
     if (!PowPathsMatch(base, D, header_shape, L, error, "264-bit")) {
@@ -296,11 +296,11 @@ inline bool RunFastPowNucompChecks(std::string& error)
     integer header_mixed = header_top + (integer(1) << 20) + integer(15);
     if (header_top.num_bits() != 264 || header_mixed.num_bits() != 264 || header_mixed.get_bit(0) == false ||
         !header_mixed.get_bit(20) || !header_mixed.get_bit(263)) {
-        error = "mixed 264-bit fixture is not top-bit, a middle bit, and a low nibble";
+        error = "mixed 264-bit fixture is not top-bit, a middle bit, and low bits";
         return false;
     }
     if (!PowPathsMatch(base, D, header_top, L, error, "264-bit power of two") ||
-        !PowPathsMatch(base, D, header_mixed, L, error, "264-bit mixed nibbles")) {
+        !PowPathsMatch(base, D, header_mixed, L, error, "264-bit mixed bits")) {
         return false;
     }
 
@@ -393,7 +393,7 @@ inline bool RunFastPowNucompChecks(std::string& error)
     integer r = FastPow(2, 129499136, B);
     integer known_l = root(-known_d, 4);
     if (B.num_bits() < 64 || r.num_bits() < 64) {
-        error = "known proof exponents were not on the window side of the cutoff";
+        error = "known proof exponents were shorter than 64 bits";
         return false;
     }
     form proof_form = DeserializeForm(known_d, proof.data() + BQFC_FORM_SIZE, BQFC_FORM_SIZE);
@@ -465,7 +465,7 @@ inline bool RunFastPowNucompChecks(std::string& error)
 }
 
 
-TEST(FastPowNucompRegression, OneBitWindowBoundaryAliasKnownProofAndThreads) {
+TEST(FastPowNucompRegression, FastPowFormNucompMatchesClassicalPow) {
     std::string error;
     EXPECT_TRUE(RunFastPowNucompChecks(error)) << error;
 }

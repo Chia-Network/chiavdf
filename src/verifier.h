@@ -45,54 +45,6 @@ void VerifyWesolowskiProof(integer &D, form x, form y, form proof, uint64_t iter
     is_valid = WesolowskiCheckValue(D, x, proof, B, iters, reducer) == y;
 }
 
-bool CheckProofOfTimeNWesolowski(integer D, const uint8_t* x_s, const uint8_t* proof_blob, size_t proof_blob_len, uint64_t iterations, uint64 disc_size_bits, uint64_t depth)
-{
-    if (!IsDiscSizeBitsInRange(disc_size_bits) || !IsDiscriminantInRange(D))
-        return false;
-    const size_t form_size = BQFC_FORM_SIZE;
-    const size_t segment_len = 8 + B_bytes + form_size;
-    const size_t base_len = 2 * form_size;
-    // Enforce all invariants and bounds before the loop
-    if (form_size == 0) return false;
-    const uint64_t max_depth = static_cast<uint64_t>((std::numeric_limits<size_t>::max() - base_len) / segment_len);
-    if (depth > max_depth)
-        return false;
-    const size_t expected_len = base_len + static_cast<size_t>(depth) * segment_len;
-    if (proof_blob_len != expected_len)
-        return false;
-    if (x_s == nullptr || proof_blob == nullptr)
-        return false;
-
-    // Walk segments from the end without unsigned underflow.
-    size_t i = proof_blob_len;
-    form x = DeserializeForm(D, x_s, form_size);
-
-    bool is_valid = false;
-    while (i > base_len) {
-        i -= segment_len;
-        uint64_t segment_iters = BytesToInt64(&proof_blob[i]);
-        form proof = DeserializeForm(D, &proof_blob[i + 8 + B_bytes], form_size);
-        integer B(&proof_blob[i + 8], B_bytes);
-        form xnew;
-        if (VerifyWesoSegment(D, x, proof, B, segment_iters, xnew))
-            return false;
-
-        x = xnew;
-        if (segment_iters > iterations) {
-            return false;
-        }
-        iterations -= segment_iters;
-    }
-
-    // Final forms are guaranteed to be in-bounds
-    VerifyWesolowskiProof(D, x,
-        DeserializeForm(D, proof_blob, form_size),
-        DeserializeForm(D, &proof_blob[form_size], form_size),
-        iterations, is_valid);
-
-    return is_valid;
-}
-
 bool CheckProofOfTimeNWesolowskiCommon(integer& D, form& x, const uint8_t* proof_blob, size_t proof_blob_len, uint64_t& iterations, size_t last_segment, bool skip_check = false) {
     const size_t form_size = BQFC_FORM_SIZE;
     const size_t segment_len = 8 + B_bytes + form_size;
@@ -119,6 +71,39 @@ bool CheckProofOfTimeNWesolowskiCommon(integer& D, form& x, const uint8_t* proof
         iterations -= segment_iters;
     }
     return true;
+}
+
+bool CheckProofOfTimeNWesolowski(integer D, const uint8_t* x_s, const uint8_t* proof_blob, size_t proof_blob_len, uint64_t iterations, uint64 disc_size_bits, uint64_t depth)
+{
+    if (!IsDiscSizeBitsInRange(disc_size_bits) || !IsDiscriminantInRange(D))
+        return false;
+    const size_t form_size = BQFC_FORM_SIZE;
+    const size_t segment_len = 8 + B_bytes + form_size;
+    const size_t base_len = 2 * form_size;
+    // Enforce all invariants and bounds before the loop
+    if (form_size == 0) return false;
+    const uint64_t max_depth = static_cast<uint64_t>((std::numeric_limits<size_t>::max() - base_len) / segment_len);
+    if (depth > max_depth)
+        return false;
+    const size_t expected_len = base_len + static_cast<size_t>(depth) * segment_len;
+    if (proof_blob_len != expected_len)
+        return false;
+    if (x_s == nullptr || proof_blob == nullptr)
+        return false;
+
+    form x = DeserializeForm(D, x_s, form_size);
+    if (!CheckProofOfTimeNWesolowskiCommon(D, x, proof_blob, proof_blob_len, iterations, base_len))
+        return false;
+
+    bool is_valid = false;
+
+    // Final forms are guaranteed to be in-bounds
+    VerifyWesolowskiProof(D, x,
+        DeserializeForm(D, proof_blob, form_size),
+        DeserializeForm(D, &proof_blob[form_size], form_size),
+        iterations, is_valid);
+
+    return is_valid;
 }
 
 std::pair<bool, std::vector<uint8_t>> CheckProofOfTimeNWesolowskiWithB(integer D, integer B, const uint8_t* x_s, const uint8_t* proof_blob, size_t proof_blob_len, uint64_t iterations, uint64_t depth) {

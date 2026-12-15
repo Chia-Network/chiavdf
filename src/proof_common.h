@@ -128,9 +128,7 @@ class PulmarkReducer {
 // the input instead of returning the identity.
 //
 // Header checks use FastPowFormNucompPair. Proof construction calls this with
-// 2^k and with bucket indexes. ApproximateParameters keeps k at most 37 for
-// every uint64 iteration count, so those exponents stay under 64 bits. A
-// wider window does not pay for itself there.
+// 2^k and bucket indexes below 2^k, where k is under 40 on every prover path.
 form FastPowFormNucomp(form x, integer &D, integer num_iterations, integer &L, PulmarkReducer& reducer)
 {
     if (mpz_sgn(num_iterations.impl) < 0) {

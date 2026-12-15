@@ -269,6 +269,10 @@ assert_publish_dependencies() {
   fi
 
   publish_block=$(job_block "$packages" publish-release)
+  # public-sync is skipped on the public repo, so publish needs a status check.
+  if ! printf '%s\n' "$publish_block" | grep -Fq '${{ !cancelled() &&'; then
+    fail "publish-release if does not start with !cancelled()"
+  fi
   if ! printf '%s\n' "$publish_block" | grep -q "needs.package.result == 'success'"; then
     fail "publish-release does not require the package job"
   fi
@@ -298,8 +302,8 @@ assert_publish_dependencies() {
     if [ "$uses" != "./.github/workflows/build-client.yml" ]; then
       fail "${job} does not call the client matrix workflow: ${uses:-<missing>}"
     fi
-    if printf '%s\n' "$(job_block "$packages" "$job")" | grep -q '^    if:'; then
-      fail "${job} filters matrix entries with a job if"
+    if [ "$(job_field "$packages" "$job" if)" != '${{ !cancelled() && needs.release-policy.result == '"'"'success'"'"' }}' ]; then
+      fail "${job} job if is not the release-policy gate"
     fi
   done
 

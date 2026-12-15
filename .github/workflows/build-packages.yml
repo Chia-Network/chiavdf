@@ -31,8 +31,9 @@ env:
 
 jobs:
   # Private pushes that only mirror public main skip the build, and Dependabot pull requests
-  # on a private repo skip it too. On a public repo this job is skipped and the rest of the
-  # workflow is unchanged.
+  # on a private repo skip it too. On a public repo this job is skipped, so every job that
+  # depends on it, even transitively, needs a status check (!cancelled()) in its if or it is
+  # skipped too.
   public-sync:
     name: "private only: public sync"
     if: github.repository_owner == 'Chia-Network' && github.event.repository.visibility == 'private' && github.event_name == 'push'
@@ -119,6 +120,8 @@ jobs:
   package:
     name: Package
     needs: [release-policy]
+    # Run when release-policy succeeded even though public-sync was skipped.
+    if: ${{ !cancelled() && needs.release-policy.result == 'success' }}
     permissions:
       contents: write
       id-token: write
@@ -130,9 +133,10 @@ jobs:
     secrets: inherit
 
   sanitize:
-    # No job-level if here (tests/test_release_publish.sh checks that). Like package, it skips
-    # when release-policy is skipped for a private mirror push or Dependabot PR.
+    # Uses the same release-policy gate as package, so it still skips when
+    # release-policy is skipped for a private mirror push or Dependabot PR.
     needs: [release-policy]
+    if: ${{ !cancelled() && needs.release-policy.result == 'success' }}
     name: Sanitize
     permissions:
       contents: write
@@ -151,11 +155,12 @@ jobs:
     name: Publish GitHub release
     needs: [release-policy, package, c-libraries, release-publish-checks]
     if: >-
+      ${{ !cancelled() &&
       needs.release-policy.result == 'success' &&
       needs.release-policy.outputs.is_final == 'true' &&
       needs.package.result == 'success' &&
       needs.c-libraries.result == 'success' &&
-      needs.release-publish-checks.result == 'success'
+      needs.release-publish-checks.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

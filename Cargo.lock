@@ -121,7 +121,7 @@ checksum = "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd"
 
 [[package]]
 name = "chiavdf"
-version = "1.2.5"
+version = "1.2.6"
 dependencies = [
  "bindgen",
  "cmake",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "chiavdf-fuzz"
-version = "1.2.5"
+version = "1.2.6"
 dependencies = [
  "chiavdf",
  "libfuzzer-sys",
@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "chiavdf-tools"
-version = "1.2.5"
+version = "1.2.6"
 dependencies = [
  "chiavdf",
  "clap",

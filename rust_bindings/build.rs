@@ -142,7 +142,9 @@ fn main() {
         println!("cargo:rustc-link-lib=static:+verbatim=libmingwex.a");
         println!("cargo:rustc-link-lib=static:+verbatim=libgcc.a");
     } else if target_os == "macos" {
-        println!("cargo:rustc-link-lib=static=gmp");
+        // Link GMP dynamically: MacPorts' static libgmp.a is not PIC and fails
+        // to link into x86_64 Mach-O binaries with text relocations.
+        println!("cargo:rustc-link-lib=gmp");
         // MacPorts installs into /opt/local, Homebrew into /opt/homebrew
         // (Apple Silicon) or /usr/local (Intel). Add every existing prefix so
         // the linker finds the package manager used by the build.

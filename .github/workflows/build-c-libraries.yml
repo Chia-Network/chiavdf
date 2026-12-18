@@ -105,6 +105,10 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Install macOS Intel dependencies
+      if: matrix.os.matrix == 'macos' && matrix.arch.matrix == 'intel'
+      uses: ./.github/actions/install-macos-intel-deps
+
     - name: Checkout mpir for windows
       if: matrix.os.matrix == 'windows'
       shell: bash

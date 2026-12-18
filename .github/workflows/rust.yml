@@ -165,12 +165,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install macOS Intel dependencies
+        if: matrix.os.name == 'macOS' && matrix.arch.matrix == 'intel'
+        uses: ./.github/actions/install-macos-intel-deps
+
       - name: Setup library path on MacOS
-        if: matrix.os.name == 'macOS'
+        if: matrix.os.name == 'macOS' && matrix.arch.matrix != 'intel'
         run: echo "LIBRARY_PATH=$(brew --prefix)/lib:$LIBRARY_PATH" >> $GITHUB_ENV
 
-      - name: Install CMake on MacOS
-        if: matrix.os.name == 'macOS'
+      - name: Install CMake on MacOS (Homebrew)
+        if: matrix.os.name == 'macOS' && matrix.arch.matrix != 'intel'
         run: |
           brew ls --versions cmake >/dev/null 2>&1 || brew install cmake
           CMAKE_BIN="$(brew --prefix cmake)/bin"

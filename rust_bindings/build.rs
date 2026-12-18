@@ -1,5 +1,4 @@
 use std::env;
-use std::fs;
 use std::path::PathBuf;
 
 use cmake::Config;
@@ -144,12 +143,26 @@ fn main() {
         println!("cargo:rustc-link-lib=static:+verbatim=libgcc.a");
     } else if target_os == "macos" {
         println!("cargo:rustc-link-lib=static=gmp");
-        let homebrew_path = if fs::metadata("/opt/homebrew").is_ok() {
-            "/opt/homebrew/lib"
+        if let Some(prefix) = env::var_os("CHIAVDF_GMP_PREFIX").map(PathBuf::from) {
+            // Prefer a supplied GMP prefix (for example the precompiled macOS
+            // Intel dependencies) so binaries stay self-contained.
+            let lib_dir = prefix.join("lib");
+            println!("cargo:rustc-link-search=native={}", lib_dir.display());
         } else {
-            "/usr/local/lib"
-        };
-        println!("cargo:rustc-link-search=native={homebrew_path}");
+            // Add every existing package-manager prefix so the linker finds
+            // the GMP used by the build.
+            for prefix in [
+                "/opt/macos-x86_64-deps",
+                "/opt/local",
+                "/opt/homebrew",
+                "/usr/local",
+            ] {
+                let lib_dir = PathBuf::from(prefix).join("lib");
+                if lib_dir.is_dir() {
+                    println!("cargo:rustc-link-search=native={}", lib_dir.display());
+                }
+            }
+        }
     } else {
         println!("cargo:rustc-link-lib=gmp");
     }

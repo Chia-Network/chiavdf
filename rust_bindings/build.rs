@@ -46,6 +46,12 @@ fn main() {
     let gmp_prefix = env::var_os("CHIAVDF_GMP_PREFIX")
         .map(PathBuf::from)
         .or_else(|| {
+            // The bundled GMP is MinGW-built for Windows only. Never fall back
+            // to it for other targets, including the published crate's macOS
+            // builds where gmp-win64 is present in the package.
+            if target_os != "windows" {
+                return None;
+            }
             let bundled_prefix = manifest_dir.join("gmp-win64");
             bundled_prefix.is_dir().then_some(bundled_prefix)
         });

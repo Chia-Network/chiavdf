@@ -1,0 +1,276 @@
+name: Build macOS Intel precompiled dependencies
+
+# Throwaway workflow for PR #539: builds GMP and Boost for x86_64 macOS and
+# publishes them as workflow artifacts so they can be hosted statically.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+env:
+  GMP_PREFIX: /opt/chiavdf
+  BOOST_VERSION: "1.92.0"
+  BOOST_SHA256: "5c1d40cb8e19adbf740a4ec2da35b3e58f3f5804b1dce44deb53df72193cbc6c"
+  BOOST_PREFIX: /opt/chiavdf-boost
+  KITWARE_CMAKE_VERSION: "4.5.1"
+  KITWARE_CMAKE_URL: "https://cmake.org/files/v4.5/cmake-4.5.1-macos-universal.tar.gz"
+  KITWARE_CMAKE_SHA256: "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d"
+
+jobs:
+  build-deps:
+    name: Build macOS Intel precompiled deps
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Build GMP (shared + static PIC)
+        run: |
+          set -euo pipefail
+          source scripts/macos-gmp-release.sh
+          repo="$GITHUB_WORKSPACE"
+          work="$RUNNER_TEMP/macos-intel-deps"
+          mkdir -p "$work" "$repo/dist"
+          cd "$work"
+
+          tarball="gmp-${GMP_VERSION}.tar.lz"
+          downloaded=false
+          for url in \
+            "https://download.chia.net/vdf/gmp-${GMP_VERSION}.tar.lz" \
+            "https://ftp.gnu.org/gnu/gmp/gmp-${GMP_VERSION}.tar.lz" \
+            "https://gmplib.org/download/gmp/gmp-${GMP_VERSION}.tar.lz"; do
+            if curl --fail --silent --show-error --location --retry 3 "$url" -o "$tarball"; then
+              downloaded=true
+              break
+            fi
+            echo "Download failed: $url" >&2
+          done
+          [ "$downloaded" = true ] || { echo "Could not download gmp-${GMP_VERSION}.tar.lz" >&2; exit 1; }
+          echo "$GMP_SHA256  $tarball" | shasum -a 256 -c -
+
+          tar -xf "$tarball"
+          sudo rm -rf "$GMP_PREFIX"
+          sudo mkdir -p "$GMP_PREFIX"
+          sudo chown "$(id -u):$(id -g)" "$GMP_PREFIX"
+
+          cd "gmp-${GMP_VERSION}"
+          export MACOSX_DEPLOYMENT_TARGET="$GMP_DEPLOYMENT_TARGET"
+          ./configure \
+            --prefix="$GMP_PREFIX" \
+            --build="x86_64-apple-darwin$(uname -r | cut -d. -f1)" \
+            --enable-cxx \
+            --enable-shared \
+            --enable-static \
+            --with-pic \
+            CC=clang CXX=clang++ \
+            CFLAGS="$GMP_CFLAGS" \
+            CXXFLAGS="$GMP_CXXFLAGS" \
+            LDFLAGS="-Wl,-headerpad_max_install_names"
+          make -j "$(sysctl -n hw.ncpu)"
+          make install
+          rm -f "$GMP_PREFIX"/lib/*.la
+
+          tar -czf "$repo/dist/gmp-${GMP_VERSION}-macos-x86_64.tar.gz" -C "$GMP_PREFIX" include lib
+          (cd "$repo/dist" && shasum -a 256 "gmp-${GMP_VERSION}-macos-x86_64.tar.gz" > "gmp-${GMP_VERSION}-macos-x86_64.tar.gz.sha256")
+
+      - name: Build Boost headers and CMake config
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_WORKSPACE"
+          work="$RUNNER_TEMP/macos-intel-deps/boost"
+          boost_dir="boost_${BOOST_VERSION//./_}"
+          mkdir -p "$work"
+          cd "$work"
+
+          tarball="${boost_dir}.tar.bz2"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://archives.boost.io/release/${BOOST_VERSION}/source/${tarball}" \
+            -o "$tarball"
+          echo "$BOOST_SHA256  $tarball" | shasum -a 256 -c -
+          tar -xjf "$tarball"
+
+          cd "$boost_dir"
+          ./bootstrap.sh --prefix="$BOOST_PREFIX" >/dev/null
+          ./b2 headers >/dev/null
+
+          sudo rm -rf "$BOOST_PREFIX"
+          sudo mkdir -p "$BOOST_PREFIX/include" \
+            "$BOOST_PREFIX/lib/cmake/Boost-${BOOST_VERSION}" \
+            "$BOOST_PREFIX/share/licenses/boost"
+          sudo chown -R "$(id -u):$(id -g)" "$BOOST_PREFIX"
+
+          cp -RL boost "$BOOST_PREFIX/include/boost"
+          cp LICENSE_1_0.txt "$BOOST_PREFIX/share/licenses/boost/"
+
+          cat > "$BOOST_PREFIX/lib/cmake/Boost-${BOOST_VERSION}/BoostConfig.cmake" <<'EOF'
+          set(Boost_VERSION 1.92.0)
+          set(Boost_VERSION_MAJOR 1)
+          set(Boost_VERSION_MINOR 92)
+          set(Boost_VERSION_PATCH 0)
+          get_filename_component(_Boost_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+          set(Boost_INCLUDE_DIR "${_Boost_ROOT}/include")
+          set(Boost_INCLUDE_DIRS "${Boost_INCLUDE_DIR}")
+          if(NOT TARGET Boost::headers)
+            add_library(Boost::headers INTERFACE IMPORTED)
+            set_target_properties(Boost::headers PROPERTIES
+              INTERFACE_INCLUDE_DIRECTORIES "${Boost_INCLUDE_DIR}")
+          endif()
+          if(NOT TARGET Boost::boost)
+            add_library(Boost::boost INTERFACE IMPORTED)
+            set_target_properties(Boost::boost PROPERTIES
+              INTERFACE_INCLUDE_DIRECTORIES "${Boost_INCLUDE_DIR}")
+          endif()
+          set(Boost_FOUND TRUE)
+          EOF
+
+          cat > "$BOOST_PREFIX/lib/cmake/Boost-${BOOST_VERSION}/BoostConfigVersion.cmake" <<'EOF'
+          set(PACKAGE_VERSION "1.92.0")
+          if(PACKAGE_FIND_VERSION)
+            if(PACKAGE_FIND_VERSION VERSION_GREATER PACKAGE_VERSION)
+              set(PACKAGE_VERSION_COMPATIBLE FALSE)
+            else()
+              set(PACKAGE_VERSION_COMPATIBLE TRUE)
+              if(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)
+                set(PACKAGE_VERSION_EXACT TRUE)
+              endif()
+            endif()
+          else()
+            set(PACKAGE_VERSION_COMPATIBLE TRUE)
+          endif()
+          EOF
+
+          tar -czf "$repo/dist/boost-${BOOST_VERSION}-macos-x86_64.tar.gz" -C "$BOOST_PREFIX" include lib share
+          (cd "$repo/dist" && shasum -a 256 "boost-${BOOST_VERSION}-macos-x86_64.tar.gz" > "boost-${BOOST_VERSION}-macos-x86_64.tar.gz.sha256")
+
+      - name: Verify artifacts with Kitware CMake
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_WORKSPACE"
+          work="$RUNNER_TEMP/macos-intel-deps"
+
+          cmake_tar="$work/cmake-${KITWARE_CMAKE_VERSION}-macos-universal.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 "$KITWARE_CMAKE_URL" -o "$cmake_tar"
+          echo "$KITWARE_CMAKE_SHA256  $cmake_tar" | shasum -a 256 -c -
+          tar -xzf "$cmake_tar" -C "$work"
+          cmake_bin="$(find "$work/cmake-${KITWARE_CMAKE_VERSION}-macos-universal" -path '*/bin/cmake' -perm -111 | head -n 1)"
+          [ -n "$cmake_bin" ] || { echo "Kitware CMake binary not found" >&2; exit 1; }
+          "$cmake_bin" --version
+
+          # Merge Boost into the GMP prefix, matching how consumers will extract
+          # both artifacts into /opt/chiavdf.
+          cp -R "$BOOST_PREFIX/include/boost" "$GMP_PREFIX/include/"
+          mkdir -p "$GMP_PREFIX/lib/cmake" "$GMP_PREFIX/share/licenses"
+          cp -R "$BOOST_PREFIX/lib/cmake/Boost-${BOOST_VERSION}" "$GMP_PREFIX/lib/cmake/"
+          cp -R "$BOOST_PREFIX/share/licenses/boost" "$GMP_PREFIX/share/licenses/"
+
+          cat > "$work/deps_smoke.cpp" <<'EOF'
+          #include <gmpxx.h>
+          #include <boost/asio.hpp>
+          int main() {
+            mpz_class x("12345678901234567890");
+            mpz_class y = x * x;
+            return y > x ? 0 : 1;
+          }
+          EOF
+          clang++ -std=c++20 -I"$GMP_PREFIX/include" "$work/deps_smoke.cpp" \
+            -L"$GMP_PREFIX/lib" -lgmpxx -lgmp -o "$work/deps_smoke_shared"
+          DYLD_FALLBACK_LIBRARY_PATH="$GMP_PREFIX/lib" "$work/deps_smoke_shared"
+          clang++ -std=c++20 -I"$GMP_PREFIX/include" "$work/deps_smoke.cpp" \
+            "$GMP_PREFIX/lib/libgmpxx.a" "$GMP_PREFIX/lib/libgmp.a" \
+            -o "$work/deps_smoke_static"
+          "$work/deps_smoke_static"
+
+          "$cmake_bin" -S "$repo/src" -B "$work/cmake-verify" \
+            -DCMAKE_PREFIX_PATH="$GMP_PREFIX" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_PYTHON=OFF \
+            -DBUILD_CHIAVDFC=ON \
+            -DBUILD_VDF_CLIENT=ON \
+            -DBUILD_VDF_BENCH=OFF \
+            -DBUILD_VDF_TESTS=ON \
+            -DBUILD_HW_TOOLS=OFF
+          "$cmake_bin" --build "$work/cmake-verify" --target vdf_client -j "$(sysctl -n hw.ncpu)"
+
+          # Also create a single combined tarball for convenience.
+          tar -czf "$repo/dist/chiavdf-macos-x86_64-deps.tar.gz" -C "$GMP_PREFIX" include lib share
+          (cd "$repo/dist" && shasum -a 256 "chiavdf-macos-x86_64-deps.tar.gz" > "chiavdf-macos-x86_64-deps.tar.gz.sha256")
+
+      - name: Write manifest and checksums
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_WORKSPACE"
+          source scripts/macos-gmp-release.sh
+          cat > "$repo/dist/manifest.txt" <<EOF
+          macOS Intel precompiled dependency bundle for chiavdf CI
+          Target: x86_64-apple-darwin (macos-15-intel)
+          Extraction prefix: /opt/chiavdf
+
+          Artifacts:
+          - gmp-${GMP_VERSION}-macos-x86_64.tar.gz
+            upstream: https://download.chia.net/vdf/gmp-${GMP_VERSION}.tar.lz
+            upstream SHA-256: ${GMP_SHA256}
+            build flags: --enable-cxx --enable-shared --enable-static --with-pic
+            CFLAGS: ${GMP_CFLAGS}
+            CXXFLAGS: ${GMP_CXXFLAGS}
+            MACOSX_DEPLOYMENT_TARGET: ${GMP_DEPLOYMENT_TARGET}
+            contents: include/gmp.h, include/gmpxx.h, lib/libgmp.10.dylib,
+              lib/libgmpxx.4.dylib, lib/libgmp.a (PIC), lib/libgmpxx.a (PIC)
+          - boost-${BOOST_VERSION}-macos-x86_64.tar.gz
+            upstream: https://archives.boost.io/release/${BOOST_VERSION}/source/boost_${BOOST_VERSION//./_}.tar.bz2
+            upstream SHA-256: ${BOOST_SHA256}
+            contents: include/boost/..., lib/cmake/Boost-${BOOST_VERSION}/BoostConfig.cmake,
+              BoostConfigVersion.cmake, share/licenses/boost/LICENSE_1_0.txt
+          - chiavdf-macos-x86_64-deps.tar.gz
+            combined extraction of GMP + Boost into /opt/chiavdf
+
+          Kitware CMake used for verification and recommended for CI:
+            version: ${KITWARE_CMAKE_VERSION}
+            url: ${KITWARE_CMAKE_URL}
+            sha256: ${KITWARE_CMAKE_SHA256}
+
+          Extraction:
+            sudo mkdir -p /opt/chiavdf
+            sudo tar -xzf gmp-${GMP_VERSION}-macos-x86_64.tar.gz -C /opt/chiavdf
+            sudo tar -xzf boost-${BOOST_VERSION}-macos-x86_64.tar.gz -C /opt/chiavdf
+          EOF
+          (cd "$repo/dist" && shasum -a 256 *.tar.gz > SHA256SUMS.txt)
+          cat "$repo/dist/manifest.txt"
+          cat "$repo/dist/SHA256SUMS.txt"
+
+      - name: Upload GMP artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-intel-gmp
+          path: |
+            dist/gmp-*.tar.gz
+            dist/gmp-*.tar.gz.sha256
+
+      - name: Upload Boost artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-intel-boost
+          path: |
+            dist/boost-*.tar.gz
+            dist/boost-*.tar.gz.sha256
+
+      - name: Upload combined deps artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-intel-deps-combined
+          path: |
+            dist/chiavdf-macos-x86_64-deps.tar.gz
+            dist/chiavdf-macos-x86_64-deps.tar.gz.sha256
+
+      - name: Upload manifest artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-intel-deps-manifest
+          path: |
+            dist/manifest.txt
+            dist/SHA256SUMS.txt

@@ -31,25 +31,48 @@ runs:
           sudo installer -pkg "$pkg" -target /
         fi
 
-        {
-          echo "/opt/local/bin"
-          echo "/opt/local/sbin"
-        } >> "$GITHUB_PATH"
-
         export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
-
-        {
-          echo "MACPORTS_PREFIX=/opt/local"
-          echo "CMAKE_PREFIX_PATH=/opt/local"
-          echo "LIBRARY_PATH=/opt/local/lib:${LIBRARY_PATH:-}"
-          echo "CPATH=/opt/local/include:${CPATH:-}"
-          echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-          echo "DYLD_FALLBACK_LIBRARY_PATH=/opt/local/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
-        } >> "$GITHUB_ENV"
 
         sudo port -N -q selfupdate
 
         if [ -n "$MACPORTS_PACKAGES" ]; then
           # shellcheck disable=SC2086
           sudo port -N -q install $MACPORTS_PACKAGES
+        fi
+
+        {
+          echo "/opt/local/bin"
+          echo "/opt/local/sbin"
+        } >> "$GITHUB_PATH"
+
+        cmake_prefixes="/opt/local"
+        cpath_entries="/opt/local/include"
+        boost_include=""
+        for boost_dir in $(printf '%s\n' /opt/local/libexec/boost/*/include | sort -V); do
+          if [ -f "$boost_dir/boost/asio.hpp" ]; then
+            boost_include="$boost_dir"
+          fi
+        done
+        if [ -z "$boost_include" ] && [ -f /opt/local/include/boost/asio.hpp ]; then
+          boost_include="/opt/local/include"
+        fi
+        for boost_dir in /opt/local/libexec/boost/*; do
+          if [ -d "$boost_dir" ]; then
+            cmake_prefixes="$cmake_prefixes:$boost_dir"
+          fi
+        done
+        if [ -n "$boost_include" ]; then
+          cpath_entries="$cpath_entries:$boost_include"
+        fi
+
+        {
+          echo "MACPORTS_PREFIX=/opt/local"
+          echo "CMAKE_PREFIX_PATH=$cmake_prefixes"
+          echo "LIBRARY_PATH=/opt/local/lib:${LIBRARY_PATH:-}"
+          echo "CPATH=$cpath_entries:${CPATH:-}"
+          echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          echo "DYLD_FALLBACK_LIBRARY_PATH=/opt/local/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
+        } >> "$GITHUB_ENV"
+        if [ -n "$boost_include" ]; then
+          echo "MACPORTS_BOOST_INCLUDE=$boost_include" >> "$GITHUB_ENV"
         fi

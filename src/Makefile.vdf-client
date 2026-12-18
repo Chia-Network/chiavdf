@@ -47,10 +47,18 @@ CXXFLAGS += -I$(GMP_PREFIX)/include
 CFLAGS += -I$(GMP_PREFIX)/include
 LDFLAGS += -L$(GMP_PREFIX)/lib
 endif
-# MacPorts installs boost/gmp to /opt/local.
+# MacPorts installs gmp to /opt/local and versioned boost ports under
+# /opt/local/libexec/boost/<version>.
+MACPORTS_BOOST_INCLUDE := $(patsubst /boost/asio.hpp,%,$(lastword $(sort $(wildcard /opt/local/libexec/boost/*/include/boost/asio.hpp))))
+ifneq ($(MACPORTS_BOOST_INCLUDE),)
+CXXFLAGS += -I$(MACPORTS_BOOST_INCLUDE)
+CFLAGS += -I$(MACPORTS_BOOST_INCLUDE)
+endif
 ifneq ($(wildcard /opt/local/include/boost/asio.hpp),)
 CXXFLAGS += -I/opt/local/include
 CFLAGS += -I/opt/local/include
+endif
+ifneq ($(wildcard /opt/local/lib/libgmp*),)
 LDFLAGS += -L/opt/local/lib
 endif
 # Homebrew (common on macOS) installs boost/gmp to /opt/homebrew or /usr/local

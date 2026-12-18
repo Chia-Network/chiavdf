@@ -162,16 +162,16 @@ jobs:
         if: startsWith(matrix.os, 'macos') && runner.arch == 'X64'
         uses: ./.github/actions/install-macports
         with:
-          packages: cmake gmp boost
+          packages: cmake gmp boost191
 
       - name: Configure macOS deps (MacPorts, Intel)
         if: startsWith(matrix.os, 'macos') && runner.arch == 'X64'
         shell: bash
         run: |
-          BOOST_INCLUDE="$MACPORTS_PREFIX/include"
-          if [ ! -f "$BOOST_INCLUDE/boost/asio.hpp" ]; then
+          BOOST_INCLUDE="${MACPORTS_BOOST_INCLUDE:-}"
+          if [ -z "$BOOST_INCLUDE" ] || [ ! -f "$BOOST_INCLUDE/boost/asio.hpp" ]; then
             echo "Could not locate boost/asio.hpp under MacPorts prefix $MACPORTS_PREFIX" >&2
-            port contents boost || true
+            port contents boost191 || true
             exit 1
           fi
           echo "MACOS_PREFIX=$MACPORTS_PREFIX" >> "$GITHUB_ENV"

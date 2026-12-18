@@ -105,7 +105,7 @@ jobs:
       if: matrix.os.matrix == 'macos' && matrix.arch.matrix == 'intel'
       uses: ./.github/actions/install-macports
       with:
-        packages: cmake gmp boost
+        packages: cmake gmp boost191
 
     - uses: Chia-Network/actions/setup-python@main
       with:

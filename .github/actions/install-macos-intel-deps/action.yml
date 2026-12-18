@@ -1,18 +1,25 @@
 name: Install macOS Intel dependencies
-description: Install pinned precompiled GMP/Boost and Kitware CMake on x86_64 macOS runners.
+description: Install pinned precompiled GMP/Boost and Kitware CMake on x86_64 macOS runners. The GMP dylibs have absolute /opt/macos-x86_64-deps install names, so that fixed prefix is required.
+
+outputs:
+  prefix:
+    description: Installed macOS Intel dependency prefix
+    value: ${{ steps.install.outputs.prefix }}
 
 runs:
   using: composite
   steps:
     - name: Install precompiled GMP/Boost and Kitware CMake
+      id: install
       shell: bash
       env:
-        DEPS_URL: https://download.chia.net/macos-intel-deps/macos-intel-deps-combined-gmp-6.3.0-boost-1.92.0.zip
-        DEPS_SHA256: d125a9555cfd0ec0795c49a602710d2db5c589a563b1fed5b9b5ccb9b80f255e
-        DEPS_ARCHIVE: macos-intel-deps-combined-gmp-6.3.0-boost-1.92.0.zip
-        DEPS_TARBALL: gmp-6.3.0-boost-1.92.0-macos-x86_64-deps.tar.gz
+        GMP_VERSION: "6.3.0"
+        BOOST_VERSION: "1.92.0"
+        CMAKE_VERSION: "4.5.1"
+        PREFIX: /opt/macos-x86_64-deps
+        DEPS_BASE_URL: https://download.chia.net/macos-intel-deps
+        DEPS_ZIP_SHA256: d125a9555cfd0ec0795c49a602710d2db5c589a563b1fed5b9b5ccb9b80f255e
         DEPS_TARBALL_SHA256: 2b3b166a1c4d89d17aba79d27652c03cba2d668446a2af8ad7e8a659bb6e08a4
-        CMAKE_URL: https://cmake.org/files/v4.5/cmake-4.5.1-macos-universal.tar.gz
         CMAKE_SHA256: e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d
       run: |
         set -euo pipefail
@@ -21,38 +28,35 @@ runs:
           exit 1
         fi
 
+        deps_archive="macos-intel-deps-combined-gmp-${GMP_VERSION}-boost-${BOOST_VERSION}.zip"
+        deps_tarball="gmp-${GMP_VERSION}-boost-${BOOST_VERSION}-macos-x86_64-deps.tar.gz"
+        deps_url="${DEPS_BASE_URL}/${deps_archive}"
+        cmake_archive="cmake-${CMAKE_VERSION}-macos-universal.tar.gz"
+        cmake_url="https://cmake.org/files/v${CMAKE_VERSION%.*}/${cmake_archive}"
+        cmake_prefix="/opt/kitware-cmake-${CMAKE_VERSION}"
+
         work="$RUNNER_TEMP/macos-intel-deps"
         rm -rf "$work"
         mkdir -p "$work"
 
-        curl --fail --silent --show-error --location --retry 3 "$DEPS_URL" -o "$work/$DEPS_ARCHIVE"
-        echo "$DEPS_SHA256  $work/$DEPS_ARCHIVE" | shasum -a 256 -c -
-        unzip -q "$work/$DEPS_ARCHIVE" -d "$work"
-        echo "$DEPS_TARBALL_SHA256  $work/$DEPS_TARBALL" | shasum -a 256 -c -
+        curl --fail --silent --show-error --location --retry 3 "$deps_url" -o "$work/$deps_archive"
+        echo "$DEPS_ZIP_SHA256  $work/$deps_archive" | shasum -a 256 -c -
+        unzip -q "$work/$deps_archive" -d "$work"
+        echo "$DEPS_TARBALL_SHA256  $work/$deps_tarball" | shasum -a 256 -c -
 
-        sudo rm -rf /opt/macos-x86_64-deps
-        sudo mkdir -p /opt/macos-x86_64-deps
-        sudo tar -xzf "$work/$DEPS_TARBALL" -C /opt/macos-x86_64-deps
-        sudo chown -R "$(id -u):$(id -g)" /opt/macos-x86_64-deps
+        sudo rm -rf "$PREFIX"
+        sudo mkdir -p "$PREFIX"
+        sudo tar -xzf "$work/$deps_tarball" -C "$PREFIX"
 
-        cmake_archive="$work/cmake-4.5.1-macos-universal.tar.gz"
-        curl --fail --silent --show-error --location --retry 3 "$CMAKE_URL" -o "$cmake_archive"
-        echo "$CMAKE_SHA256  $cmake_archive" | shasum -a 256 -c -
-        sudo rm -rf /opt/kitware-cmake-4.5.1
-        sudo mkdir -p /opt/kitware-cmake-4.5.1
-        sudo tar -xzf "$cmake_archive" -C /opt/kitware-cmake-4.5.1 --strip-components=1
+        curl --fail --silent --show-error --location --retry 3 "$cmake_url" -o "$work/$cmake_archive"
+        echo "$CMAKE_SHA256  $work/$cmake_archive" | shasum -a 256 -c -
+        sudo rm -rf "$cmake_prefix"
+        sudo mkdir -p "$cmake_prefix"
+        sudo tar -xzf "$work/$cmake_archive" -C "$cmake_prefix" --strip-components=1
 
-        cmake_bin_dir=""
-        for cand in \
-          /opt/kitware-cmake-4.5.1/CMake.app/Contents/bin \
-          /opt/kitware-cmake-4.5.1/bin; do
-          if [ -x "$cand/cmake" ]; then
-            cmake_bin_dir="$cand"
-            break
-          fi
-        done
-        if [ -z "$cmake_bin_dir" ]; then
-          echo "Kitware CMake binary not found under /opt/kitware-cmake-4.5.1" >&2
+        cmake_bin_dir="$cmake_prefix/CMake.app/Contents/bin"
+        if [ ! -x "$cmake_bin_dir/cmake" ]; then
+          echo "Kitware CMake binary not found at $cmake_bin_dir/cmake" >&2
           exit 1
         fi
         echo "$cmake_bin_dir" >> "$GITHUB_PATH"
@@ -60,12 +64,12 @@ runs:
         cmake --version
 
         {
-          echo "MACOS_INTEL_DEPS_PREFIX=/opt/macos-x86_64-deps"
-          echo "CMAKE_PREFIX_PATH=/opt/macos-x86_64-deps"
-          echo "CPATH=/opt/macos-x86_64-deps/include:${CPATH:-}"
-          echo "LIBRARY_PATH=/opt/macos-x86_64-deps/lib:${LIBRARY_PATH:-}"
-          echo "PKG_CONFIG_PATH=/opt/macos-x86_64-deps/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-          echo "DYLD_FALLBACK_LIBRARY_PATH=/opt/macos-x86_64-deps/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
-          echo "GMP_PREFIX=/opt/macos-x86_64-deps"
-          echo "CHIAVDF_GMP_PREFIX=/opt/macos-x86_64-deps"
+          echo "MACOS_INTEL_DEPS_PREFIX=$PREFIX"
+          echo "CMAKE_PREFIX_PATH=$PREFIX"
+          echo "CPATH=$PREFIX/include${CPATH:+:$CPATH}"
+          echo "LIBRARY_PATH=$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+          echo "PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          echo "GMP_PREFIX=$PREFIX"
+          echo "CHIAVDF_GMP_PREFIX=$PREFIX"
         } >> "$GITHUB_ENV"
+        echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"

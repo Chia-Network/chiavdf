@@ -162,18 +162,6 @@ jobs:
         if: startsWith(matrix.os, 'macos') && runner.arch == 'X64'
         uses: ./.github/actions/install-macos-intel-deps
 
-      - name: Configure macOS deps (macOS Intel)
-        if: startsWith(matrix.os, 'macos') && runner.arch == 'X64'
-        shell: bash
-        run: |
-          BOOST_INCLUDE="$MACOS_INTEL_DEPS_PREFIX/include"
-          if [ ! -f "$BOOST_INCLUDE/boost/asio.hpp" ]; then
-            echo "Could not locate boost/asio.hpp under $MACOS_INTEL_DEPS_PREFIX" >&2
-            exit 1
-          fi
-          echo "MACOS_PREFIX=$MACOS_INTEL_DEPS_PREFIX" >> "$GITHUB_ENV"
-          echo "BOOST_INCLUDE=$BOOST_INCLUDE" >> "$GITHUB_ENV"
-
       - name: Install macOS deps (Homebrew, ARM)
         if: startsWith(matrix.os, 'macos') && runner.arch != 'X64'
         shell: bash
@@ -202,15 +190,13 @@ jobs:
             exit 1
           fi
           {
-            echo "MACOS_PREFIX=$(brew --prefix)"
             echo "BOOST_INCLUDE=$BOOST_INCLUDE"
             echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix gmp)/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
           } >> "$GITHUB_ENV"
 
       # The arm64 release bundle ships GMP built from source with
-      # HGCD2_DIV2_METHOD=1 instead of the package-manager bottle; see the
-      # script. The installed GMP stays available for the other macOS jobs and
-      # for CMake.
+      # HGCD2_DIV2_METHOD=1 instead of the Homebrew bottle; see the script.
+      # Homebrew GMP stays installed for the other macOS jobs and for CMake.
       - name: Build release GMP (macOS arm64)
         if: env.RELEASE_GMP == '1'
         run: |
@@ -243,16 +229,12 @@ jobs:
       - name: Build on macOS
         if: startsWith(matrix.os, 'macos')
         run: |
-          if [ ! -f "$BOOST_INCLUDE/boost/asio.hpp" ]; then
-            echo "Could not locate boost/asio.hpp in BOOST_INCLUDE=${BOOST_INCLUDE:-<unset>}" >&2
-            exit 1
-          fi
           ./scripts/get-libft4222.sh install
           cd src
           if [ -n "$RELEASE_TAG" ]; then
-            make ${{ matrix.config }} CHIAVDF_VERSION="$RELEASE_TAG" GMP_PREFIX="${GMP_PREFIX:-}" CPPFLAGS="-I${BOOST_INCLUDE} ${CPPFLAGS:-}" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
+            make ${{ matrix.config }} CHIAVDF_VERSION="$RELEASE_TAG" GMP_PREFIX="${GMP_PREFIX:-}" CPPFLAGS="${BOOST_INCLUDE:+-I$BOOST_INCLUDE} ${CPPFLAGS:-}" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
           else
-            make ${{ matrix.config }} GMP_PREFIX="${GMP_PREFIX:-}" CPPFLAGS="-I${BOOST_INCLUDE} ${CPPFLAGS:-}" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
+            make ${{ matrix.config }} GMP_PREFIX="${GMP_PREFIX:-}" CPPFLAGS="${BOOST_INCLUDE:+-I$BOOST_INCLUDE} ${CPPFLAGS:-}" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
           fi
 
       - name: Cache Boost on Windows

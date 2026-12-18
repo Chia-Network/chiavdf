@@ -41,17 +41,11 @@ ifeq ($(UNAME),Darwin)
 CXXFLAGS += -D CHIAOSX=1
 LDFLAGS += -Wl,-headerpad_max_install_names
 # A GMP from scripts/build-macos-gmp.sh (macOS arm64 releases) must come before
-# the package manager's, which CI still installs.
+# Homebrew's, which CI still installs.
 ifneq ($(GMP_PREFIX),)
 CXXFLAGS += -I$(GMP_PREFIX)/include
 CFLAGS += -I$(GMP_PREFIX)/include
 LDFLAGS += -L$(GMP_PREFIX)/lib
-endif
-# Precompiled macOS Intel dependencies install boost/gmp to /opt/macos-x86_64-deps.
-ifneq ($(wildcard /opt/macos-x86_64-deps/include/boost/asio.hpp),)
-CXXFLAGS += -I/opt/macos-x86_64-deps/include
-CFLAGS += -I/opt/macos-x86_64-deps/include
-LDFLAGS += -L/opt/macos-x86_64-deps/lib
 endif
 # Homebrew (common on macOS) installs boost/gmp to /opt/homebrew or /usr/local
 ifneq ($(wildcard /opt/homebrew/include/boost/asio.hpp),)

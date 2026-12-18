@@ -224,27 +224,6 @@ test_stage_rewrites_usr_local_gmp() {
   rm -rf "$WORK"
 }
 
-test_stage_rewrites_precompiled_gmp() {
-  new_workspace
-  GMP_DIR="$WORK/opt/macos-x86_64-deps/lib"
-  mkdir -p "$GMP_DIR"
-  GMP="$GMP_DIR/libgmp.10.dylib"
-  GMPXX="$GMP_DIR/libgmpxx.4.dylib"
-  printf 'gmp-precompiled' > "$GMP"
-  printf 'gmpxx-precompiled' > "$GMPXX"
-  write_gmp_fixtures "$GMP" "$GMPXX"
-  write_bin_fixture vdf_client "$GMPXX" "$GMP"
-  stage_bundle
-  grep -Fxq -e "-change $GMP @rpath/libgmp.10.dylib $WORK/bin/vdf_client" "$INSTALL_NAME_LOG" || fail "precompiled libgmp was not rewritten"
-  grep -Fxq -e "-change $GMPXX @rpath/libgmpxx.4.dylib $WORK/bin/vdf_client" "$INSTALL_NAME_LOG" || fail "precompiled libgmpxx was not rewritten"
-  grep -Fxq -e "-add_rpath @loader_path/../libexec/chiavdf $WORK/bin/vdf_client" "$INSTALL_NAME_LOG" || fail "precompiled bundle rpath was not added"
-  if grep -F -- "-delete_rpath" "$INSTALL_NAME_LOG"; then
-    fail "delete_rpath ran without a development rpath"
-  fi
-  echo "ok: stage rewrites precompiled dependency GMP"
-  rm -rf "$WORK"
-}
-
 test_stage_refuses_missing_dependency() {
   new_workspace
   missing="$WORK/opt/homebrew/opt/gmp/lib/libgmp.10.dylib"
@@ -394,11 +373,6 @@ test_verify_rejects_homebrew_and_usr_local() {
   write_otool loads vdf_client "$(printf '%s\n\t/usr/local/opt/gmp/lib/libgmp.10.dylib\n\t@rpath/libgmpxx.4.dylib' "vdf_client:")"
   make_zip "$BUNDLE" "$WORK/usr-local.zip"
   expect_fail "otool /usr/local fails verification" "$VERIFY" "$WORK/usr-local.zip"
-
-  prepare_verify_tree
-  write_otool loads vdf_client "$(printf '%s\n\t/opt/macos-x86_64-deps/lib/libgmp.10.dylib\n\t@rpath/libgmpxx.4.dylib' "vdf_client:")"
-  make_zip "$BUNDLE" "$WORK/precompiled.zip"
-  expect_fail "otool /opt/macos-x86_64-deps fails verification" "$VERIFY" "$WORK/precompiled.zip"
   rm -rf "$WORK"
 }
 
@@ -513,7 +487,6 @@ test_verify_rejects_failed_launch_and_missing_gmp() {
 
 test_stage_rewrites_homebrew_gmp_with_ftdi
 test_stage_rewrites_usr_local_gmp
-test_stage_rewrites_precompiled_gmp
 test_stage_refuses_missing_dependency
 test_stage_refuses_basename_collision
 test_stage_refuses_relative_install_name

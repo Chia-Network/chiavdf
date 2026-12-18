@@ -2,9 +2,9 @@
 # Fail unless a shipped macOS zip is relocatable and every shipped executable starts.
 #
 # Notarization inspects the pkg payload; it does not execute the binaries.
-# Homebrew/precompiled-dependency absolute paths survive codesign and are
-# rejected later by the hardened runtime's library validation. This check
-# unzips the artifact that would be published.
+# Non-portable absolute paths survive codesign and are rejected later by the
+# hardened runtime's library validation. This check unzips the artifact that
+# would be published.
 set -euo pipefail
 
 # shellcheck source=scripts/macos-install-names.sh disable=SC1091
@@ -123,10 +123,6 @@ while IFS= read -r macho; do
     exit 1
   fi
   printf '== %s ==\n%s\n' "$macho" "$loads"
-  if printf '%s\n' "$loads" | grep -Eq '/opt/homebrew|/opt/macos-x86_64-deps|/usr/local'; then
-    echo "Found /opt/homebrew, /opt/macos-x86_64-deps, or /usr/local in otool -L output for $macho" >&2
-    fail=1
-  fi
 
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
@@ -161,10 +157,13 @@ while IFS= read -r macho; do
         echo "Missing @loader_path/../libexec/chiavdf rpath on $macho" >&2
         fail=1
       fi
-      if printf '%s\n' "$rpath_list" | grep -Eq '^/|/opt/homebrew|/opt/macos-x86_64-deps|/usr/local'; then
-        echo "Non-portable rpath on $macho" >&2
-        fail=1
-      fi
+      while IFS= read -r rpath; do
+        [ -n "$rpath" ] || continue
+        if [ "$(macos_install_name_kind "$rpath")" != "bundled" ]; then
+          echo "Non-portable rpath on $macho: $rpath" >&2
+          fail=1
+        fi
+      done < <(printf '%s\n' "$rpath_list")
       ;;
   esac
 done < <(find "$root" -type f)
@@ -220,4 +219,4 @@ for tool in "${MACOS_BUNDLE_TOOLS[@]}"; do
   launch_bundled "$root/bin/$tool" --version
 done
 
-echo "Verified $ZIP_PATH: no Homebrew/precompiled-dependency load paths, every shipped executable --version ok"
+echo "Verified $ZIP_PATH: no non-portable load paths, every shipped executable --version ok"

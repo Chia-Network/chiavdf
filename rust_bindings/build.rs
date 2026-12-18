@@ -26,6 +26,7 @@ fn main() {
     }
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let mut config = Config::new(src_dir.as_path());
     config
@@ -142,9 +143,14 @@ fn main() {
         println!("cargo:rustc-link-lib=static:+verbatim=libmingwex.a");
         println!("cargo:rustc-link-lib=static:+verbatim=libgcc.a");
     } else if target_os == "macos" {
-        // Link GMP dynamically: MacPorts' static libgmp.a is not PIC and fails
-        // to link into x86_64 Mach-O binaries with text relocations.
-        println!("cargo:rustc-link-lib=gmp");
+        if target_arch == "x86_64" {
+            // MacPorts' static libgmp.a is not PIC and fails to link into
+            // x86_64 Mach-O binaries with text relocations. Link dynamically
+            // on Intel; keep static linking on ARM64.
+            println!("cargo:rustc-link-lib=gmp");
+        } else {
+            println!("cargo:rustc-link-lib=static=gmp");
+        }
         // MacPorts installs into /opt/local, Homebrew into /opt/homebrew
         // (Apple Silicon) or /usr/local (Intel). Add every existing prefix so
         // the linker finds the package manager used by the build.

@@ -171,6 +171,15 @@ jobs:
         with:
           packages: cmake gmp
 
+      - name: Build static PIC GMP (macOS Intel)
+        if: matrix.os.name == 'macOS' && matrix.arch.matrix == 'intel'
+        env:
+          GMP_BUILD_STATIC: "1"
+        run: |
+          unset CPATH LIBRARY_PATH PKG_CONFIG_PATH
+          scripts/build-macos-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
+          echo "CHIAVDF_GMP_PREFIX=$RUNNER_TEMP/chiavdf-gmp" >> "$GITHUB_ENV"
+
       - name: Setup library path on MacOS
         if: matrix.os.name == 'macOS'
         shell: bash

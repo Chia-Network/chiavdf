@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Build the GMP that ships in the macOS arm64 release bundle, as defined in
+# Build GMP for macOS from the pinned tarball, as defined in
 # scripts/macos-gmp-release.sh (version, tarball hash and flags). The DIV2
 # method is a compile-time choice, so the release builds GMP from the pinned
 # upstream tarball.
 #
-# Every dylib this links carries a __TEXT,__chiavdf_gmp section with the
+# By default this builds shared dylibs for the macOS arm64 release bundle.
+# Set GMP_BUILD_STATIC=1 to build a PIC static archive instead (used by the
+# Intel Rust CI job so test binaries do not depend on a MacPorts dylib).
+#
+# Every shared dylib this links carries a __TEXT,__chiavdf_gmp section with the
 # release identity lines. install_name_tool and codesign keep it, so
 # scripts/check-macos-gmp-build.sh can confirm which GMP a bundle ships.
 set -euo pipefail
@@ -29,11 +33,13 @@ Usage: scripts/build-macos-gmp.sh PREFIX
 Builds, checks (make check), and installs GMP into the absolute PREFIX.
 
 Environment:
-  GMP_TARBALL     use this local gmp tarball instead of downloading (hash still checked)
-  GMP_BUILD_DIR   build directory, kept afterwards (default: a temporary
-                  directory, removed when the script exits); must not
-                  contain a comma
-  GMP_BUILD_JOBS  make -j value (default: hw.ncpu)
+  GMP_TARBALL      use this local gmp tarball instead of downloading (hash still checked)
+  GMP_BUILD_DIR    build directory, kept afterwards (default: a temporary
+                   directory, removed when the script exits); must not
+                   contain a comma
+  GMP_BUILD_JOBS   make -j value (default: hw.ncpu)
+  GMP_BUILD_STATIC build static PIC libraries instead of shared dylibs
+                   (default: 0)
 EOF
 }
 
@@ -49,10 +55,26 @@ case "$prefix" in
     exit 1
     ;;
 esac
-if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
-  echo "This GMP build is for macOS arm64 only." >&2
+if [ "$(uname -s)" != Darwin ]; then
+  echo "This GMP build is for macOS only." >&2
   exit 1
 fi
+case "$(uname -m)" in
+  arm64) gmp_host_arch=aarch64 ;;
+  x86_64) gmp_host_arch=x86_64 ;;
+  *)
+    echo "Unsupported macOS architecture: $(uname -m)" >&2
+    exit 1
+    ;;
+esac
+build_static=${GMP_BUILD_STATIC:-0}
+case "$build_static" in
+  0|1) ;;
+  *)
+    echo "GMP_BUILD_STATIC must be 0 or 1" >&2
+    exit 1
+    ;;
+esac
 
 jobs=${GMP_BUILD_JOBS:-$(sysctl -n hw.ncpu)}
 if [ -n "${GMP_BUILD_DIR:-}" ]; then
@@ -105,12 +127,17 @@ build_info="$build_dir/chiavdf-gmp-build-info.txt"
 
 export MACOSX_DEPLOYMENT_TARGET="$GMP_DEPLOYMENT_TARGET"
 cd "$src_dir"
+if [ "$build_static" = 1 ]; then
+  library_args=(--enable-static --disable-shared)
+else
+  library_args=(--disable-static)
+fi
 # --build matches Homebrew's formula: generic aarch64 mpn code, no host probe.
 ./configure \
   --prefix="$prefix" \
-  --build="aarch64-apple-darwin$(uname -r | cut -d. -f1)" \
+  --build="${gmp_host_arch}-apple-darwin$(uname -r | cut -d. -f1)" \
   --enable-cxx \
-  --disable-static \
+  "${library_args[@]}" \
   --with-pic \
   CC=clang CXX=clang++ \
   CFLAGS="$GMP_CFLAGS" \
@@ -120,4 +147,8 @@ make -j "$jobs"
 make -j "$jobs" check
 make install
 
-printf 'GMP %s (%s) installed at %s\n' "$GMP_VERSION" "$GMP_CFLAGS" "$prefix"
+if [ "$build_static" = 1 ]; then
+  printf 'GMP %s (%s) static libraries installed at %s\n' "$GMP_VERSION" "$GMP_CFLAGS" "$prefix"
+else
+  printf 'GMP %s (%s) installed at %s\n' "$GMP_VERSION" "$GMP_CFLAGS" "$prefix"
+fi

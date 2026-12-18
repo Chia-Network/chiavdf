@@ -46,6 +46,12 @@ fn main() {
     let gmp_prefix = env::var_os("CHIAVDF_GMP_PREFIX")
         .map(PathBuf::from)
         .or_else(|| {
+            // The bundled GMP is MinGW-built for Windows only. Never fall back
+            // to it for other targets, including the published crate's macOS
+            // builds where gmp-win64 is present in the package.
+            if target_os != "windows" {
+                return None;
+            }
             let bundled_prefix = manifest_dir.join("gmp-win64");
             bundled_prefix.is_dir().then_some(bundled_prefix)
         });
@@ -144,12 +150,12 @@ fn main() {
         println!("cargo:rustc-link-lib=static:+verbatim=libgcc.a");
     } else if target_os == "macos" {
         println!("cargo:rustc-link-lib=static=gmp");
-        let homebrew_path = if fs::metadata("/opt/homebrew").is_ok() {
-            "/opt/homebrew/lib"
-        } else {
-            "/usr/local/lib"
+        let lib_dir = match &gmp_prefix {
+            Some(prefix) => prefix.join("lib"),
+            None if fs::metadata("/opt/homebrew").is_ok() => PathBuf::from("/opt/homebrew/lib"),
+            None => PathBuf::from("/usr/local/lib"),
         };
-        println!("cargo:rustc-link-search=native={homebrew_path}");
+        println!("cargo:rustc-link-search=native={}", lib_dir.display());
     } else {
         println!("cargo:rustc-link-lib=gmp");
     }

@@ -1,0 +1,67 @@
+name: Install macOS Intel dependencies
+description: Install pinned precompiled GMP/Boost and Kitware CMake on x86_64 macOS runners. The GMP dylibs have absolute /opt/macos-x86_64-deps install names, so that fixed prefix is required.
+
+runs:
+  using: composite
+  steps:
+    - name: Install precompiled GMP/Boost and Kitware CMake
+      shell: bash
+      env:
+        GMP_VERSION: "6.3.0"
+        BOOST_VERSION: "1.92.0"
+        CMAKE_VERSION: "4.5.1"
+        PREFIX: /opt/macos-x86_64-deps
+        DEPS_BASE_URL: https://download.chia.net/macos-intel-deps
+        # SHA-256 of the downloaded macOS Intel dependencies zip.
+        DEPS_SHA256: d125a9555cfd0ec0795c49a602710d2db5c589a563b1fed5b9b5ccb9b80f255e
+        # SHA-256 of the downloaded Kitware CMake tarball.
+        CMAKE_SHA256: e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d
+      run: |
+        set -euo pipefail
+        if [ "$(uname -s)" != "Darwin" ] || [ "$(uname -m)" != "x86_64" ]; then
+          echo "macOS Intel dependencies are only supported on x86_64 macOS runners." >&2
+          exit 1
+        fi
+
+        deps_zip="macos-intel-deps-combined-gmp-${GMP_VERSION}-boost-${BOOST_VERSION}.zip"
+        deps_tarball="gmp-${GMP_VERSION}-boost-${BOOST_VERSION}-macos-x86_64-deps.tar.gz"
+        deps_url="${DEPS_BASE_URL}/${deps_zip}"
+        cmake_tarball="cmake-${CMAKE_VERSION}-macos-universal.tar.gz"
+        cmake_url="https://cmake.org/files/v${CMAKE_VERSION%.*}/${cmake_tarball}"
+        cmake_prefix="/opt/kitware-cmake-${CMAKE_VERSION}"
+
+        work="$RUNNER_TEMP/macos-intel-deps"
+        rm -rf "$work"
+        mkdir -p "$work"
+
+        curl --fail --silent --show-error --location --retry 3 "$deps_url" -o "$work/$deps_zip"
+        echo "$DEPS_SHA256  $work/$deps_zip" | shasum -a 256 -c -
+        unzip -q "$work/$deps_zip" -d "$work"
+
+        sudo rm -rf "$PREFIX"
+        sudo mkdir -p "$PREFIX"
+        sudo tar -xzf "$work/$deps_tarball" -C "$PREFIX"
+
+        curl --fail --silent --show-error --location --retry 3 "$cmake_url" -o "$work/$cmake_tarball"
+        echo "$CMAKE_SHA256  $work/$cmake_tarball" | shasum -a 256 -c -
+        sudo rm -rf "$cmake_prefix"
+        sudo mkdir -p "$cmake_prefix"
+        sudo tar -xzf "$work/$cmake_tarball" -C "$cmake_prefix" --strip-components=1
+
+        cmake_bin_dir="$cmake_prefix/CMake.app/Contents/bin"
+        if [ ! -x "$cmake_bin_dir/cmake" ]; then
+          echo "Kitware CMake binary not found at $cmake_bin_dir/cmake" >&2
+          exit 1
+        fi
+        echo "$cmake_bin_dir" >> "$GITHUB_PATH"
+        export PATH="$cmake_bin_dir:$PATH"
+        cmake --version
+
+        {
+          echo "MACOS_INTEL_DEPS_PREFIX=$PREFIX"
+          echo "CMAKE_PREFIX_PATH=$PREFIX"
+          echo "CPATH=$PREFIX/include${CPATH:+:$CPATH}"
+          echo "LIBRARY_PATH=$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+          echo "GMP_PREFIX=$PREFIX"
+          echo "CHIAVDF_GMP_PREFIX=$PREFIX"
+        } >> "$GITHUB_ENV"

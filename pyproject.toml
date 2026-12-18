@@ -36,6 +36,12 @@ before-build = "python -m pip install --upgrade pip"
 build-verbosity = 0
 before-all = """
 set -euo pipefail
+
+if [ -n "${MACOS_INTEL_DEPS_PREFIX:-}" ]; then
+  echo "Using preinstalled macOS Intel dependencies at $MACOS_INTEL_DEPS_PREFIX"
+  exit 0
+fi
+
 export HOMEBREW_NO_AUTO_UPDATE=1
 
 brew_install_if_missing() {

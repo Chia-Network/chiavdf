@@ -2,8 +2,8 @@
 # Fail unless a shipped macOS zip is relocatable and every shipped executable starts.
 #
 # Notarization inspects the pkg payload; it does not execute the binaries.
-# Homebrew absolute paths survive codesign and are rejected later by the
-# hardened runtime's library validation. This check unzips the artifact that
+# Homebrew/MacPorts absolute paths survive codesign and are rejected later by
+# the hardened runtime's library validation. This check unzips the artifact that
 # would be published.
 set -euo pipefail
 
@@ -123,8 +123,8 @@ while IFS= read -r macho; do
     exit 1
   fi
   printf '== %s ==\n%s\n' "$macho" "$loads"
-  if printf '%s\n' "$loads" | grep -Eq '/opt/homebrew|/usr/local'; then
-    echo "Found /opt/homebrew or /usr/local in otool -L output for $macho" >&2
+  if printf '%s\n' "$loads" | grep -Eq '/opt/homebrew|/opt/local|/usr/local'; then
+    echo "Found /opt/homebrew, /opt/local, or /usr/local in otool -L output for $macho" >&2
     fail=1
   fi
 
@@ -161,7 +161,7 @@ while IFS= read -r macho; do
         echo "Missing @loader_path/../libexec/chiavdf rpath on $macho" >&2
         fail=1
       fi
-      if printf '%s\n' "$rpath_list" | grep -Eq '^/|/opt/homebrew|/usr/local'; then
+      if printf '%s\n' "$rpath_list" | grep -Eq '^/|/opt/homebrew|/opt/local|/usr/local'; then
         echo "Non-portable rpath on $macho" >&2
         fail=1
       fi
@@ -220,4 +220,4 @@ for tool in "${MACOS_BUNDLE_TOOLS[@]}"; do
   launch_bundled "$root/bin/$tool" --version
 done
 
-echo "Verified $ZIP_PATH: no Homebrew load paths, every shipped executable --version ok"
+echo "Verified $ZIP_PATH: no Homebrew/MacPorts load paths, every shipped executable --version ok"

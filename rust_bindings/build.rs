@@ -1,5 +1,4 @@
 use std::env;
-use std::fs;
 use std::path::PathBuf;
 
 use cmake::Config;
@@ -144,12 +143,15 @@ fn main() {
         println!("cargo:rustc-link-lib=static:+verbatim=libgcc.a");
     } else if target_os == "macos" {
         println!("cargo:rustc-link-lib=static=gmp");
-        let homebrew_path = if fs::metadata("/opt/homebrew").is_ok() {
-            "/opt/homebrew/lib"
-        } else {
-            "/usr/local/lib"
-        };
-        println!("cargo:rustc-link-search=native={homebrew_path}");
+        // MacPorts installs into /opt/local, Homebrew into /opt/homebrew
+        // (Apple Silicon) or /usr/local (Intel). Add every existing prefix so
+        // the linker finds the package manager used by the build.
+        for prefix in ["/opt/local", "/opt/homebrew", "/usr/local"] {
+            let lib_dir = PathBuf::from(prefix).join("lib");
+            if lib_dir.is_dir() {
+                println!("cargo:rustc-link-search=native={}", lib_dir.display());
+            }
+        }
     } else {
         println!("cargo:rustc-link-lib=gmp");
     }

@@ -101,6 +101,12 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Install MacPorts packages (macOS Intel)
+      if: matrix.os.matrix == 'macos' && matrix.arch.matrix == 'intel'
+      uses: ./.github/actions/install-macports
+      with:
+        packages: cmake gmp boost
+
     - uses: Chia-Network/actions/setup-python@main
       with:
         # cibuildwheel v3 requires Python >= 3.11 for the build host.

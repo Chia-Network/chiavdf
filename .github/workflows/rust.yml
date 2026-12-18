@@ -165,12 +165,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install MacPorts packages (macOS Intel)
+        if: matrix.os.name == 'macOS' && matrix.arch.matrix == 'intel'
+        uses: ./.github/actions/install-macports
+        with:
+          packages: cmake gmp
+
       - name: Setup library path on MacOS
         if: matrix.os.name == 'macOS'
-        run: echo "LIBRARY_PATH=$(brew --prefix)/lib:$LIBRARY_PATH" >> $GITHUB_ENV
+        shell: bash
+        run: |
+          if [ "${{ matrix.arch.matrix }}" = "intel" ]; then
+            echo "LIBRARY_PATH=/opt/local/lib:${LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          else
+            echo "LIBRARY_PATH=$(brew --prefix)/lib:$LIBRARY_PATH" >> "$GITHUB_ENV"
+          fi
 
-      - name: Install CMake on MacOS
-        if: matrix.os.name == 'macOS'
+      - name: Install CMake on MacOS (Homebrew)
+        if: matrix.os.name == 'macOS' && matrix.arch.matrix != 'intel'
         run: |
           brew ls --versions cmake >/dev/null 2>&1 || brew install cmake
           CMAKE_BIN="$(brew --prefix cmake)/bin"

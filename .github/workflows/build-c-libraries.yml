@@ -105,6 +105,12 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Install MacPorts packages (macOS Intel)
+      if: matrix.os.matrix == 'macos' && matrix.arch.matrix == 'intel'
+      uses: ./.github/actions/install-macports
+      with:
+        packages: cmake gmp
+
     - name: Checkout mpir for windows
       if: matrix.os.matrix == 'windows'
       shell: bash

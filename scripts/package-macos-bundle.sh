@@ -273,8 +273,8 @@ fi
 
 (cd dist/macos && ditto -c -k --keepParent "$base_name" "$asset_name")
 # Launch the zip that will be published. Notarization does not run it, and a
-# signed binary with a Homebrew absolute path fails library validation only on a
-# user's machine.
+# signed binary with a package manager absolute path fails library validation
+# only on a user's machine.
 scripts/verify-macos-bundle.sh "dist/macos/${asset_name}"
 
 # Build the installer package from the same staged tree the zip was verified

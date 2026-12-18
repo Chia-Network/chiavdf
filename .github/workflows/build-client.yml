@@ -158,19 +158,62 @@ jobs:
           KEYCHAIN_NAME: signing_temp
         run: scripts/select-macos-signing-identities.sh
 
-      - name: Install macOS deps (build + runtime)
-        if: startsWith(matrix.os, 'macos')
+      - name: Install MacPorts (macOS Intel)
+        if: startsWith(matrix.os, 'macos') && runner.arch == 'X64'
+        uses: ./.github/actions/install-macports
+        with:
+          packages: cmake gmp boost
+
+      - name: Configure macOS deps (MacPorts, Intel)
+        if: startsWith(matrix.os, 'macos') && runner.arch == 'X64'
+        shell: bash
+        run: |
+          BOOST_INCLUDE="$MACPORTS_PREFIX/include"
+          if [ ! -f "$BOOST_INCLUDE/boost/asio.hpp" ]; then
+            echo "Could not locate boost/asio.hpp under MacPorts prefix $MACPORTS_PREFIX" >&2
+            port contents boost || true
+            exit 1
+          fi
+          echo "MACOS_PREFIX=$MACPORTS_PREFIX" >> "$GITHUB_ENV"
+          echo "BOOST_INCLUDE=$BOOST_INCLUDE" >> "$GITHUB_ENV"
+
+      - name: Install macOS deps (Homebrew, ARM)
+        if: startsWith(matrix.os, 'macos') && runner.arch != 'X64'
+        shell: bash
         run: |
           brew ls --versions cmake >/dev/null 2>&1 || brew install cmake
           # Keep gmp installed for CI builds/tests; Homebrew formulas must also
           # declare gmp as a runtime dependency for end-user installs.
           brew ls --versions gmp >/dev/null 2>&1 || brew install gmp
           brew ls --versions boost >/dev/null 2>&1 || brew install boost
-          echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix gmp)/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          BOOST_VERSION="$(brew list --versions boost | awk '{print $2}')"
+          BOOST_INCLUDE=""
+          for cand in \
+            "$(brew --prefix boost)/include" \
+            "$(brew --prefix)/include" \
+            "$(brew --cellar boost)/${BOOST_VERSION}/include"; do
+            if [ -f "$cand/boost/asio.hpp" ]; then
+              BOOST_INCLUDE="$cand"
+              break
+            fi
+          done
+          if [ -z "$BOOST_INCLUDE" ]; then
+            echo "Could not locate boost/asio.hpp for brew boost=${BOOST_VERSION}" >&2
+            brew --prefix boost || true
+            brew --cellar boost || true
+            brew info boost || true
+            exit 1
+          fi
+          {
+            echo "MACOS_PREFIX=$(brew --prefix)"
+            echo "BOOST_INCLUDE=$BOOST_INCLUDE"
+            echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix gmp)/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
+          } >> "$GITHUB_ENV"
 
       # The arm64 release bundle ships GMP built from source with
-      # HGCD2_DIV2_METHOD=1 instead of the Homebrew bottle; see the script.
-      # Homebrew GMP stays installed for the other macOS jobs and for CMake.
+      # HGCD2_DIV2_METHOD=1 instead of the package-manager bottle; see the
+      # script. The installed GMP stays available for the other macOS jobs and
+      # for CMake.
       - name: Build release GMP (macOS arm64)
         if: env.RELEASE_GMP == '1'
         run: |
@@ -203,22 +246,8 @@ jobs:
       - name: Build on macOS
         if: startsWith(matrix.os, 'macos')
         run: |
-          BOOST_VERSION="$(brew list --versions boost | awk '{print $2}')"
-          BOOST_INCLUDE=""
-          for cand in \
-            "$(brew --prefix boost)/include" \
-            "$(brew --prefix)/include" \
-            "$(brew --cellar boost)/${BOOST_VERSION}/include"; do
-            if [ -f "$cand/boost/asio.hpp" ]; then
-              BOOST_INCLUDE="$cand"
-              break
-            fi
-          done
-          if [ -z "$BOOST_INCLUDE" ]; then
-            echo "Could not locate boost/asio.hpp for brew boost=${BOOST_VERSION}" >&2
-            brew --prefix boost || true
-            brew --cellar boost || true
-            brew info boost || true
+          if [ ! -f "$BOOST_INCLUDE/boost/asio.hpp" ]; then
+            echo "Could not locate boost/asio.hpp in BOOST_INCLUDE=${BOOST_INCLUDE:-<unset>}" >&2
             exit 1
           fi
           ./scripts/get-libft4222.sh install

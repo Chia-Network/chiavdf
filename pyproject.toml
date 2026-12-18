@@ -36,30 +36,56 @@ before-build = "python -m pip install --upgrade pip"
 build-verbosity = 0
 before-all = """
 set -euo pipefail
-export HOMEBREW_NO_AUTO_UPDATE=1
 
-brew_install_if_missing() {
-  pkg="$1"
-  if brew list --versions "$pkg" >/dev/null 2>&1; then
-    echo "$pkg already installed"
-    return 0
-  fi
-
-  for attempt in 1 2 3; do
-    if brew install "$pkg"; then
+if [ "$(uname -m)" = "x86_64" ] && [ -x /opt/local/bin/port ]; then
+  export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+  port_install_if_missing() {
+    pkg="$1"
+    if port -q installed "$pkg" 2>/dev/null | grep -Eq "^[[:space:]]+$pkg[[:space:]]"; then
+      echo "$pkg already installed"
       return 0
     fi
-    echo "brew install $pkg failed (attempt $attempt), retrying..."
-    sleep $((attempt * 5))
-  done
 
-  echo "Failed to install $pkg after retries"
-  return 1
-}
+    for attempt in 1 2 3; do
+      if sudo port -N -q install "$pkg"; then
+        return 0
+      fi
+      echo "port install $pkg failed (attempt $attempt), retrying..."
+      sleep $((attempt * 5))
+    done
 
-brew_install_if_missing gmp
-brew_install_if_missing boost
-brew_install_if_missing cmake
+    echo "Failed to install $pkg after retries"
+    return 1
+  }
+
+  port_install_if_missing gmp
+  port_install_if_missing boost
+  port_install_if_missing cmake
+else
+  export HOMEBREW_NO_AUTO_UPDATE=1
+  brew_install_if_missing() {
+    pkg="$1"
+    if brew list --versions "$pkg" >/dev/null 2>&1; then
+      echo "$pkg already installed"
+      return 0
+    fi
+
+    for attempt in 1 2 3; do
+      if brew install "$pkg"; then
+        return 0
+      fi
+      echo "brew install $pkg failed (attempt $attempt), retrying..."
+      sleep $((attempt * 5))
+    done
+
+    echo "Failed to install $pkg after retries"
+    return 1
+  }
+
+  brew_install_if_missing gmp
+  brew_install_if_missing boost
+  brew_install_if_missing cmake
+fi
 """
 before-build = "python -m pip install --upgrade pip"
 environment = {MACOSX_DEPLOYMENT_TARGET="15", SYSTEM_VERSION_COMPAT=0, BUILD_VDF_CLIENT="N"}

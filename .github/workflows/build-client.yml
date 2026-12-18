@@ -54,6 +54,11 @@ jobs:
             config: ASAN=1
           - os: windows-latest
             config: TSAN=1
+          # Sanitizers are covered on Ubuntu and macOS ARM64; skip Intel macOS.
+          - os: macos-15-intel
+            config: ASAN=1
+          - os: macos-15-intel
+            config: TSAN=1
 
     steps:
       - name: Checkout code

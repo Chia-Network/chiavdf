@@ -175,6 +175,8 @@ jobs:
         if: matrix.os.name == 'macOS' && matrix.arch.matrix == 'intel'
         env:
           GMP_BUILD_STATIC: "1"
+          GMP_BUILD_CXX: "0"
+          GMP_BUILD_CHECK: "0"
         run: |
           unset CPATH LIBRARY_PATH PKG_CONFIG_PATH
           scripts/build-macos-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"

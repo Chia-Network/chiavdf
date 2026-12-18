@@ -40,6 +40,8 @@ Environment:
   GMP_BUILD_JOBS   make -j value (default: hw.ncpu)
   GMP_BUILD_STATIC build static PIC libraries instead of shared dylibs
                    (default: 0)
+  GMP_BUILD_CXX    build the C++ (gmpxx) library too (default: 1)
+  GMP_BUILD_CHECK  run make check (default: 1)
 EOF
 }
 
@@ -68,13 +70,17 @@ case "$(uname -m)" in
     ;;
 esac
 build_static=${GMP_BUILD_STATIC:-0}
-case "$build_static" in
-  0|1) ;;
-  *)
-    echo "GMP_BUILD_STATIC must be 0 or 1" >&2
-    exit 1
-    ;;
-esac
+build_cxx=${GMP_BUILD_CXX:-1}
+run_check=${GMP_BUILD_CHECK:-1}
+for setting in "$build_static" "$build_cxx" "$run_check"; do
+  case "$setting" in
+    0|1) ;;
+    *)
+      echo "GMP_BUILD_STATIC, GMP_BUILD_CXX and GMP_BUILD_CHECK must be 0 or 1" >&2
+      exit 1
+      ;;
+  esac
+done
 
 jobs=${GMP_BUILD_JOBS:-$(sysctl -n hw.ncpu)}
 if [ -n "${GMP_BUILD_DIR:-}" ]; then
@@ -132,11 +138,15 @@ if [ "$build_static" = 1 ]; then
 else
   library_args=(--disable-static)
 fi
+cxx_args=()
+if [ "$build_cxx" = 1 ]; then
+  cxx_args=(--enable-cxx)
+fi
 # --build matches Homebrew's formula: generic aarch64 mpn code, no host probe.
 ./configure \
   --prefix="$prefix" \
   --build="${gmp_host_arch}-apple-darwin$(uname -r | cut -d. -f1)" \
-  --enable-cxx \
+  "${cxx_args[@]}" \
   "${library_args[@]}" \
   --with-pic \
   CC=clang CXX=clang++ \
@@ -144,7 +154,9 @@ fi
   CXXFLAGS="$GMP_CXXFLAGS" \
   LDFLAGS="-Wl,-sectcreate,__TEXT,__chiavdf_gmp,$build_info"
 make -j "$jobs"
-make -j "$jobs" check
+if [ "$run_check" = 1 ]; then
+  make -j "$jobs" check
+fi
 make install
 
 if [ "$build_static" = 1 ]; then

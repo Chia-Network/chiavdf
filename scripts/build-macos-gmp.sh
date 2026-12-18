@@ -138,15 +138,15 @@ if [ "$build_static" = 1 ]; then
 else
   library_args=(--disable-static)
 fi
-cxx_args=()
+cxx_arg=""
 if [ "$build_cxx" = 1 ]; then
-  cxx_args=(--enable-cxx)
+  cxx_arg=1
 fi
 # --build matches Homebrew's formula: generic aarch64 mpn code, no host probe.
 ./configure \
   --prefix="$prefix" \
   --build="${gmp_host_arch}-apple-darwin$(uname -r | cut -d. -f1)" \
-  "${cxx_args[@]}" \
+  ${cxx_arg:+--enable-cxx} \
   "${library_args[@]}" \
   --with-pic \
   CC=clang CXX=clang++ \

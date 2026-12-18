@@ -13,6 +13,7 @@ permissions:
 
 env:
   GMP_PREFIX: /opt/macos-x86_64-deps
+  GMP_VERSION: "6.3.0"
   BOOST_VERSION: "1.92.0"
   BOOST_SHA256: "5c1d40cb8e19adbf740a4ec2da35b3e58f3f5804b1dce44deb53df72193cbc6c"
   BOOST_PREFIX: /opt/macos-x86_64-boost
@@ -198,15 +199,19 @@ jobs:
           "$cmake_bin" --build "$work/cmake-verify" --target vdf_client -j "$(sysctl -n hw.ncpu)"
 
           # Also create a single combined tarball for convenience.
-          tar -czf "$repo/dist/macos-x86_64-deps.tar.gz" -C "$GMP_PREFIX" include lib share
-          (cd "$repo/dist" && shasum -a 256 "macos-x86_64-deps.tar.gz" > "macos-x86_64-deps.tar.gz.sha256")
+          combined="gmp-${GMP_VERSION}-boost-${BOOST_VERSION}-macos-x86_64-deps.tar.gz"
+          tar -czf "$repo/dist/$combined" -C "$GMP_PREFIX" include lib share
+          (cd "$repo/dist" && shasum -a 256 "$combined" > "${combined}.sha256")
 
       - name: Write manifest and checksums
         run: |
           set -euo pipefail
           repo="$GITHUB_WORKSPACE"
           source scripts/macos-gmp-release.sh
-          cat > "$repo/dist/manifest.txt" <<EOF
+          manifest="manifest-gmp-${GMP_VERSION}-boost-${BOOST_VERSION}.txt"
+          checksums="SHA256SUMS-gmp-${GMP_VERSION}-boost-${BOOST_VERSION}.txt"
+          combined="gmp-${GMP_VERSION}-boost-${BOOST_VERSION}-macos-x86_64-deps.tar.gz"
+          cat > "$repo/dist/$manifest" <<EOF
           macOS Intel precompiled dependency bundle for chiavdf CI
           Target: x86_64-apple-darwin (macos-15-intel)
           Extraction prefix: /opt/macos-x86_64-deps
@@ -226,7 +231,7 @@ jobs:
             upstream SHA-256: ${BOOST_SHA256}
             contents: include/boost/..., lib/cmake/Boost-${BOOST_VERSION}/BoostConfig.cmake,
               BoostConfigVersion.cmake, share/licenses/boost/LICENSE_1_0.txt
-          - macos-x86_64-deps.tar.gz
+          - ${combined}
             combined extraction of GMP + Boost into /opt/macos-x86_64-deps
 
           Kitware CMake used for verification and recommended for CI:
@@ -239,38 +244,38 @@ jobs:
             sudo tar -xzf gmp-${GMP_VERSION}-macos-x86_64.tar.gz -C /opt/macos-x86_64-deps
             sudo tar -xzf boost-${BOOST_VERSION}-macos-x86_64.tar.gz -C /opt/macos-x86_64-deps
           EOF
-          (cd "$repo/dist" && shasum -a 256 *.tar.gz > SHA256SUMS.txt)
-          cat "$repo/dist/manifest.txt"
-          cat "$repo/dist/SHA256SUMS.txt"
+          (cd "$repo/dist" && shasum -a 256 *.tar.gz > "$checksums")
+          cat "$repo/dist/$manifest"
+          cat "$repo/dist/$checksums"
 
       - name: Upload GMP artifact
         uses: actions/upload-artifact@v7
         with:
-          name: macos-intel-gmp
+          name: macos-intel-gmp-${{ env.GMP_VERSION }}
           path: |
-            dist/gmp-*.tar.gz
-            dist/gmp-*.tar.gz.sha256
+            dist/gmp-${{ env.GMP_VERSION }}-macos-x86_64.tar.gz
+            dist/gmp-${{ env.GMP_VERSION }}-macos-x86_64.tar.gz.sha256
 
       - name: Upload Boost artifact
         uses: actions/upload-artifact@v7
         with:
-          name: macos-intel-boost
+          name: macos-intel-boost-${{ env.BOOST_VERSION }}
           path: |
-            dist/boost-*.tar.gz
-            dist/boost-*.tar.gz.sha256
+            dist/boost-${{ env.BOOST_VERSION }}-macos-x86_64.tar.gz
+            dist/boost-${{ env.BOOST_VERSION }}-macos-x86_64.tar.gz.sha256
 
       - name: Upload combined deps artifact
         uses: actions/upload-artifact@v7
         with:
-          name: macos-intel-deps-combined
+          name: macos-intel-deps-combined-gmp-${{ env.GMP_VERSION }}-boost-${{ env.BOOST_VERSION }}
           path: |
-            dist/macos-x86_64-deps.tar.gz
-            dist/macos-x86_64-deps.tar.gz.sha256
+            dist/gmp-${{ env.GMP_VERSION }}-boost-${{ env.BOOST_VERSION }}-macos-x86_64-deps.tar.gz
+            dist/gmp-${{ env.GMP_VERSION }}-boost-${{ env.BOOST_VERSION }}-macos-x86_64-deps.tar.gz.sha256
 
       - name: Upload manifest artifact
         uses: actions/upload-artifact@v7
         with:
-          name: macos-intel-deps-manifest
+          name: macos-intel-deps-manifest-gmp-${{ env.GMP_VERSION }}-boost-${{ env.BOOST_VERSION }}
           path: |
-            dist/manifest.txt
-            dist/SHA256SUMS.txt
+            dist/manifest-gmp-${{ env.GMP_VERSION }}-boost-${{ env.BOOST_VERSION }}.txt
+            dist/SHA256SUMS-gmp-${{ env.GMP_VERSION }}-boost-${{ env.BOOST_VERSION }}.txt

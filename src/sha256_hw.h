@@ -38,7 +38,23 @@
 #endif
 #endif
 #elif defined(_WIN32)
-#include <processthreadsapi.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#define SHA256_HW_UNDEF_NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#define SHA256_HW_UNDEF_WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#ifdef SHA256_HW_UNDEF_NOMINMAX
+#undef NOMINMAX
+#undef SHA256_HW_UNDEF_NOMINMAX
+#endif
+#ifdef SHA256_HW_UNDEF_WIN32_LEAN_AND_MEAN
+#undef WIN32_LEAN_AND_MEAN
+#undef SHA256_HW_UNDEF_WIN32_LEAN_AND_MEAN
+#endif
 #endif
 
 #if defined(_MSC_VER) && !defined(__clang__)

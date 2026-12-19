@@ -52,8 +52,7 @@ inline integer HashPrimeWithHash(std::span<const uint8_t> seed, int length,
 }
 
 integer HashPrime(std::span<const uint8_t> seed, int length, std::span<const int> bitmask) {
-    return HashPrimeWithHash(
-        seed, length, bitmask, static_cast<sha256_hw::HashFn>(&sha256_hw::sha256));
+    return HashPrimeWithHash(seed, length, bitmask, sha256_hw::cached_hash_fn());
 }
 
 inline void SerializeForm(form& y, int d_bits, std::span<uint8_t> output) {

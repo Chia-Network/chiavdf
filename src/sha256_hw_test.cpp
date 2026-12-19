@@ -41,7 +41,7 @@ void sha256_hw_test_check_direct(const std::vector<uint8_t>& input, const char* 
     if (sha256_hw::cpu_supports_x86_shani()) {
         sha256_hw_test_check_vector(&sha256_hw::sha256_x86_shani, input, expected);
     }
-#elif defined(__aarch64__) || defined(_M_ARM64)
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && SHA256_HW_ARM64_ENABLED
     if (sha256_hw::cpu_supports_arm64_sha2()) {
         sha256_hw_test_check_vector(&sha256_hw::sha256_arm64_sha2, input, expected);
     }
@@ -59,7 +59,7 @@ std::vector<uint8_t> sha256_hw_test_seed(size_t size, uint8_t tag) {
 void sha256_hw_test_hash_prime_equivalence(std::span<const uint8_t> seed, int length,
                                            std::span<const int> bitmask) {
     const integer hw = HashPrimeWithHash(
-        seed, length, bitmask, static_cast<sha256_hw::HashFn>(&sha256_hw::sha256));
+        seed, length, bitmask, sha256_hw::cached_hash_fn());
     const integer fallback = HashPrimeWithHash(seed, length, bitmask, &sha256_hw::sha256_fallback);
     EXPECT_EQ(hw.to_string(), fallback.to_string());
 }
@@ -133,7 +133,7 @@ TEST(Sha256HwTest, MatchesPicosha2AcrossEdgeLengths) {
                 EXPECT_EQ(out, expected);
             }
         }
-#elif defined(__aarch64__) || defined(_M_ARM64)
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && SHA256_HW_ARM64_ENABLED
         if (sha256_hw::cpu_supports_arm64_sha2()) {
             out.fill(0);
             sha256_hw::sha256_arm64_sha2(input.data(), input.size(), out.data());
@@ -171,10 +171,47 @@ TEST(Sha256HwTest, HashPrimeWithHashMatchesFallback) {
     }
 }
 
+TEST(Sha256HwTest, MatchesFallbackUnalignedSweep) {
+    std::array<uint8_t, 16 + 256> buffer{};
+    uint32_t state = 0x9e3779b9u;
+    for (size_t i = 0; i < buffer.size(); ++i) {
+        state = state * 1664525u + 1013904223u;
+        buffer[i] = static_cast<uint8_t>(state >> 24);
+    }
+
+    for (size_t offset = 0; offset <= 15; ++offset) {
+        for (size_t len = 0; len <= 256; ++len) {
+            SCOPED_TRACE(::testing::Message() << "offset = " << offset << ", len = " << len);
+            const uint8_t* data = buffer.data() + offset;
+
+            sha256_hw_test_digest expected{};
+            sha256_hw::sha256_fallback(data, len, expected.data());
+
+            sha256_hw_test_digest dispatched{};
+            sha256_hw::sha256(data, len, dispatched.data());
+            EXPECT_EQ(dispatched, expected);
+
+#if defined(__x86_64__) || defined(_M_X64)
+            if (sha256_hw::cpu_supports_x86_shani()) {
+                sha256_hw_test_digest direct{};
+                sha256_hw::sha256_x86_shani(data, len, direct.data());
+                EXPECT_EQ(direct, expected);
+            }
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && SHA256_HW_ARM64_ENABLED
+            if (sha256_hw::cpu_supports_arm64_sha2()) {
+                sha256_hw_test_digest direct{};
+                sha256_hw::sha256_arm64_sha2(data, len, direct.data());
+                EXPECT_EQ(direct, expected);
+            }
+#endif
+        }
+    }
+}
+
 TEST(Sha256HwTest, HardwareDetectionMatchesDispatch) {
 #if defined(__x86_64__) || defined(_M_X64)
     EXPECT_EQ(sha256_hw::hw_accelerated(), sha256_hw::cpu_supports_x86_shani());
-#elif defined(__aarch64__) || defined(_M_ARM64)
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && SHA256_HW_ARM64_ENABLED
     EXPECT_EQ(sha256_hw::hw_accelerated(), sha256_hw::cpu_supports_arm64_sha2());
 #else
     EXPECT_FALSE(sha256_hw::hw_accelerated());

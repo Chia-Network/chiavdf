@@ -19,6 +19,17 @@
 #endif
 
 #if defined(__aarch64__) || defined(_M_ARM64)
+#if defined(__clang__) && !defined(__apple_build_version__) && __clang_major__ < 16 && \
+    !defined(__ARM_FEATURE_SHA2)
+#define SHA256_HW_ARM64_ENABLED 0
+#else
+#define SHA256_HW_ARM64_ENABLED 1
+#endif
+#else
+#define SHA256_HW_ARM64_ENABLED 0
+#endif
+
+#if SHA256_HW_ARM64_ENABLED
 #if defined(__linux__)
 #include <sys/auxv.h>
 #ifdef __has_include
@@ -26,27 +37,8 @@
 #include <asm/hwcap.h>
 #endif
 #endif
-#elif defined(__APPLE__)
-#include <sys/sysctl.h>
-#include <sys/types.h>
 #elif defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#define SHA256_HW_UNDEF_NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#define SHA256_HW_UNDEF_WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#ifdef SHA256_HW_UNDEF_NOMINMAX
-#undef NOMINMAX
-#undef SHA256_HW_UNDEF_NOMINMAX
-#endif
-#ifdef SHA256_HW_UNDEF_WIN32_LEAN_AND_MEAN
-#undef WIN32_LEAN_AND_MEAN
-#undef SHA256_HW_UNDEF_WIN32_LEAN_AND_MEAN
-#endif
+#include <processthreadsapi.h>
 #endif
 
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -194,6 +186,18 @@ void sha256_x86_shani_compress(__m128i& state0, __m128i& state1, const uint8_t* 
         (prev) = _mm_sha256msg1_epu32((prev), (msg)); \
     } while (0)
 
+#define SHA256_HW_X86_GROUP_MSG2(msg, next, prev, base) \
+    do { \
+        __m128i _msg; \
+        _msg = _mm_add_epi32((msg), SHA256_HW_X86_KVEC(base)); \
+        state1 = _mm_sha256rnds2_epu32(state1, state0, _msg); \
+        __m128i _tmp = _mm_alignr_epi8((msg), (prev), 4); \
+        (next) = _mm_add_epi32((next), _tmp); \
+        (next) = _mm_sha256msg2_epu32((next), (msg)); \
+        _msg = _mm_shuffle_epi32(_msg, 0x0E); \
+        state0 = _mm_sha256rnds2_epu32(state0, state1, _msg); \
+    } while (0)
+
     SHA256_HW_X86_GROUP(m0, 0);
     SHA256_HW_X86_GROUP_MSG1(m1, m0, 4);
     SHA256_HW_X86_GROUP_MSG1(m2, m1, 8);
@@ -207,10 +211,11 @@ void sha256_x86_shani_compress(__m128i& state0, __m128i& state1, const uint8_t* 
     SHA256_HW_X86_GROUP_FULL(m2, m3, m1, 40);
     SHA256_HW_X86_GROUP_FULL(m3, m0, m2, 44);
     SHA256_HW_X86_GROUP_FULL(m0, m1, m3, 48);
-    SHA256_HW_X86_GROUP_FULL(m1, m2, m0, 52);
-    SHA256_HW_X86_GROUP_FULL(m2, m3, m1, 56);
+    SHA256_HW_X86_GROUP_MSG2(m1, m2, m0, 52);
+    SHA256_HW_X86_GROUP_MSG2(m2, m3, m1, 56);
     SHA256_HW_X86_GROUP(m3, 60);
 
+#undef SHA256_HW_X86_GROUP_MSG2
 #undef SHA256_HW_X86_GROUP_FULL
 #undef SHA256_HW_X86_GROUP_MSG1
 #undef SHA256_HW_X86_GROUP
@@ -262,7 +267,7 @@ void sha256_x86_shani(const uint8_t* data, size_t len, uint8_t out[32]) {
 
 #undef SHA256_HW_X86_TARGET
 
-#elif defined(__aarch64__) || defined(_M_ARM64)
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && SHA256_HW_ARM64_ENABLED
 
 inline bool cpu_supports_arm64_sha2() {
 #if defined(__linux__)
@@ -273,17 +278,7 @@ inline bool cpu_supports_arm64_sha2() {
 #endif
     return (getauxval(AT_HWCAP) & sha2_bit) != 0;
 #elif defined(__APPLE__)
-    int value = 0;
-    size_t size = sizeof(value);
-    if (sysctlbyname("hw.optional.arm.FEAT_SHA256", &value, &size, nullptr, 0) == 0) {
-        return value != 0;
-    }
-    value = 0;
-    size = sizeof(value);
-    if (sysctlbyname("hw.optional.armv8_2_sha256", &value, &size, nullptr, 0) == 0) {
-        return value != 0;
-    }
-    return false;
+    return true;
 #elif defined(_WIN32)
 #ifdef PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE
     return IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE) != 0;
@@ -420,7 +415,7 @@ inline HashFn select_hash_fn() {
     if (cpu_supports_x86_shani()) {
         return &sha256_x86_shani;
     }
-#elif defined(__aarch64__) || defined(_M_ARM64)
+#elif (defined(__aarch64__) || defined(_M_ARM64)) && SHA256_HW_ARM64_ENABLED
     if (cpu_supports_arm64_sha2()) {
         return &sha256_arm64_sha2;
     }

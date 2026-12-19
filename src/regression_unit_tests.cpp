@@ -13,5 +13,6 @@
 #include "pair_kernels_regression_test.cpp"
 #include "reference_golden_regression_test.cpp"
 #include "primetest_regression_test.cpp"
+#include "sha256_hw_test.cpp"
 
 #include "hw/hw_client_control_test.cpp"

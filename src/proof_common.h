@@ -2,6 +2,7 @@
 #define PROOF_COMMON_H
 #include "Reducer.h"
 #include "bqfc.c"
+#include "sha256_hw.h"
 
 #include <algorithm>
 #include <array>
@@ -17,9 +18,10 @@ const int B_bytes = (B_bits + 7) / 8;
 // Randomly chooses x with bit-length `length`, then applies a mask
 //   (for b in bitmask) { x |= (1 << b) }.
 // Then return x if it is a pseudoprime, otherwise repeat.
-integer HashPrime(std::span<const uint8_t> seed, int length, std::span<const int> bitmask) {
+inline integer HashPrimeWithHash(std::span<const uint8_t> seed, int length,
+                                 std::span<const int> bitmask, sha256_hw::HashFn hash_fn) {
     assert (length % 8 == 0);
-    std::array<uint8_t, picosha2::k_digest_size> hash{};
+    std::array<uint8_t, sha256_hw::kDigestSize> hash{};
     std::array<uint8_t, BQFC_MAX_D_BITS / 8> blob{};
     std::vector<uint8_t> sprout(seed.begin(), seed.end());
 
@@ -32,7 +34,7 @@ integer HashPrime(std::span<const uint8_t> seed, int length, std::span<const int
                 if (sprout[i - 1])
                     break;
             }
-            picosha2::hash256(sprout.begin(), sprout.end(), hash.begin(), hash.end());
+            hash_fn(sprout.data(), sprout.size(), hash.data());
             const size_t bytes_to_append = std::min(hash.size(), static_cast<size_t>(length / 8) - blob_size);
             std::copy_n(hash.begin(), bytes_to_append, blob.begin() + blob_size);
             blob_size += bytes_to_append;
@@ -47,6 +49,11 @@ integer HashPrime(std::span<const uint8_t> seed, int length, std::span<const int
         if (p.prime())
             return p;
     }
+}
+
+integer HashPrime(std::span<const uint8_t> seed, int length, std::span<const int> bitmask) {
+    return HashPrimeWithHash(
+        seed, length, bitmask, static_cast<sha256_hw::HashFn>(&sha256_hw::sha256));
 }
 
 inline void SerializeForm(form& y, int d_bits, std::span<uint8_t> output) {

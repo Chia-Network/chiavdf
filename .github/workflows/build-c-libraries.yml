@@ -110,8 +110,9 @@ jobs:
       uses: ./.github/actions/install-macos-intel-deps
 
     - name: Set up GMP on Windows
+      id: gmp
       if: matrix.os.matrix == 'windows'
-      uses: ./.github/actions/setup-windows-gmp
+      uses: ./.github/actions/setup-fat-gmp
 
     - name: Install LLVM 22 and Ninja on Windows
       if: matrix.os.matrix == 'windows'
@@ -149,6 +150,8 @@ jobs:
 
     - name: Assemble directory of headers and libraries for distribution
       shell: bash
+      env:
+        GMP_PREFIX: ${{ steps.gmp.outputs.prefix }}
       run: |
         DIST_DIR="chiavdfc-${{ matrix.os.matrix }}-${{ matrix.arch.matrix }}"
         echo "DIST_DIR=$DIST_DIR" >> "$GITHUB_ENV"
@@ -158,10 +161,10 @@ jobs:
         find src/lib/static -type f -exec cp {} ${DIST_DIR}/static/ \;
         find src/lib/shared -type f -exec cp {} ${DIST_DIR}/shared/ \;
         # chiavdfc.dll contains GMP; a program linking the static chiavdfc.lib
-        # needs the same archives.
+        # needs the same archives. Ship their license texts with them.
         if [ "$RUNNER_OS" = Windows ]; then
-          gmp_lib="$(cygpath -u "$CHIAVDF_GMP_PREFIX")/lib"
-          cp "$gmp_lib/libgmp.a" "$gmp_lib/libmingwex.a" "$gmp_lib/libgcc.a" "${DIST_DIR}/static/"
+          cp "$GMP_PREFIX/lib/libgmp.a" "$GMP_PREFIX/lib/libmingwex.a" "$GMP_PREFIX/lib/libgcc.a" "${DIST_DIR}/static/"
+          cp -r "$GMP_PREFIX/share/licenses" "${DIST_DIR}/licenses"
         fi
 
     - name: Zip (linux/mac)

@@ -205,8 +205,9 @@ jobs:
           toolset: '14.44'
 
       - name: Set up GMP on Windows
+        id: gmp
         if: matrix.os.name == 'Windows'
-        uses: ./.github/actions/setup-windows-gmp
+        uses: ./.github/actions/setup-fat-gmp
 
       - name: Install libclang-dev on Linux
         if: matrix.os.name == 'Ubuntu'
@@ -247,7 +248,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: rust-crate-windows-gmp
-          path: ${{ runner.temp }}/chiavdf-gmp
+          path: ${{ steps.gmp.outputs.prefix }}
           if-no-files-found: error
 
   build_crate:

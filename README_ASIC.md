@@ -67,7 +67,8 @@ The package installs:
 - `/usr/lib/libft4222.so` (SONAME `libft4222.so`)
 - `/etc/udev/rules.d/99-chiavdf.rules`
 
-The package depends on `libgmp-dev` and `libboost-system-dev`. The apt index
+The package depends on `libboost-system-dev`, and on arm64 also on `libgmp10`;
+the amd64 binaries contain GMP. The apt index
 publishes `amd64` and `arm64`; other architectures build from source. A
 `.deb` built by this tree is `chiavdf_<version>-1_<arch>.deb` with
 `Package: chiavdf`. The `chiavdf-hw` package in the

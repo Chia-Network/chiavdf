@@ -144,7 +144,7 @@ jobs:
 
     - name: Set up GMP on Windows
       if: matrix.os.matrix == 'windows'
-      uses: ./.github/actions/setup-windows-gmp
+      uses: ./.github/actions/setup-fat-gmp
 
     - name: Set up Windows SDK and CRT for clang-cl
       if: matrix.os.matrix == 'windows'

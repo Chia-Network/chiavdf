@@ -211,28 +211,18 @@ jobs:
       # Ubuntu's libgmp picks baseline routines on CPUs newer than its model
       # table, so the x86_64 packages link the patched build instead. GMP has no
       # run-time CPU selection for ARM64; that package uses the system library.
-      - name: Cache release GMP (Linux x86_64)
+      - name: Set up release GMP (Linux x86_64)
         if: matrix.os == 'ubuntu-latest' && matrix.config == 'optimized=1'
-        id: cache-linux-gmp
-        uses: actions/cache@v6.1.0
-        with:
-          path: ${{ runner.temp }}/chiavdf-gmp
-          key: ${{ matrix.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('scripts/build-fat-gmp.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+        id: linux-gmp
+        uses: ./.github/actions/setup-fat-gmp
 
-      - name: Build release GMP (Linux x86_64)
-        if: matrix.os == 'ubuntu-latest' && matrix.config == 'optimized=1'
+      - name: Use release GMP (Linux x86_64)
+        if: steps.linux-gmp.outputs.prefix != ''
         env:
-          GMP_CACHE_HIT: ${{ steps.cache-linux-gmp.outputs.cache-hit }}
+          PREFIX: ${{ steps.linux-gmp.outputs.prefix }}
         run: |
-          if [ "$GMP_CACHE_HIT" != true ]; then
-            sudo apt-get update -y -o Acquire::Retries=3
-            sudo apt-get install -y build-essential lzip m4
-            scripts/build-fat-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
-          fi
-          {
-            echo "GMP_PREFIX=$RUNNER_TEMP/chiavdf-gmp"
-            echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/chiavdf-gmp"
-          } >> "$GITHUB_ENV"
+          echo "GMP_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=$PREFIX" >> "$GITHUB_ENV"
 
       # Runtime workaround for TSAN-instrumented binaries on Ubuntu runners.
       # Apply before build because make TSAN=1 runs ./compile_asm during build.
@@ -256,10 +246,6 @@ jobs:
           else
             make ${{ matrix.config }} GMP_PREFIX="${GMP_PREFIX:-}" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
           fi
-          if [ -n "${GMP_PREFIX:-}" ] && ldd vdf_client | grep libgmp; then
-            echo "vdf_client is linked to a shared libgmp, not to $GMP_PREFIX" >&2
-            exit 1
-          fi
 
       - name: Build on macOS
         if: startsWith(matrix.os, 'macos')
@@ -282,7 +268,7 @@ jobs:
 
       - name: Set up GMP on Windows
         if: matrix.os == 'windows-latest'
-        uses: ./.github/actions/setup-windows-gmp
+        uses: ./.github/actions/setup-fat-gmp
 
       - name: Install LLVM 22, Ninja and Boost on Windows
         if: matrix.os == 'windows-latest'
@@ -652,6 +638,16 @@ jobs:
           cp src/emu_hw_vdf_client dist/$CLI_DEB_BASE/usr/bin/
           cp "src/hw/libft4222/$LIBFT4222_DIR/libft4222.so" dist/$CLI_DEB_BASE/usr/lib/
           echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="601c", MODE="0666"' > dist/$CLI_DEB_BASE/etc/udev/rules.d/99-chiavdf.rules
+          if [ "$PLATFORM" = amd64 ]; then
+            for binary in "dist/$CLI_DEB_BASE"/usr/bin/*; do
+              if ldd "$binary" | grep libgmp; then
+                echo "$binary is linked to a shared libgmp, not to $GMP_PREFIX" >&2
+                exit 1
+              fi
+            done
+            mkdir -p "dist/$CLI_DEB_BASE/usr/share/doc/chiavdf"
+            cp -r "$GMP_PREFIX/share/licenses" "dist/$CLI_DEB_BASE/usr/share/doc/chiavdf/"
+          fi
           dpkg-deb --build --root-owner-group "dist/$CLI_DEB_BASE"
 
       - name: Upload Ubuntu installer

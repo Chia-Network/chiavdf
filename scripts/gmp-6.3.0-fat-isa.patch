@@ -40,7 +40,7 @@ diff --git a/mpn/x86_64/fat/fat.c b/mpn/x86_64/fat/fat.c
 index cc35afa..035dadc 100644
 --- a/mpn/x86_64/fat/fat.c
 +++ b/mpn/x86_64/fat/fat.c
-@@ -249,6 +249,57 @@
+@@ -249,6 +249,58 @@
  
  enum {BMI2_BIT = 8};
  
@@ -49,8 +49,9 @@ index cc35afa..035dadc 100644
 +   so no OSXSAVE/XGETBV check is needed.
 +     level 1: POPCNT + BMI1 + BMI2 -> coreihwl
 +     level 2: level 1 + ADX       -> coreibwl/skylake, or zen on AMD/Hygon
-+   Other known models keep their table-selected routines.  */
-+static int
++   Other known models keep their table-selected routines.
++   Not static: scripts/check-fat-gmp.sh looks for the symbol.  */
++int
 +chiavdf_isa_level (void)
 +{
 +  char regs[12];
@@ -98,7 +99,7 @@ index cc35afa..035dadc 100644
  void
  __gmpn_cpuvec_init (void)
  {
-@@ -375,6 +426,7 @@
+@@ -375,6 +427,7 @@
  	      CPUVEC_SETUP_core2;
  	      CPUVEC_SETUP_coreinhm;
  	      CPUVEC_SETUP_coreisbr;
@@ -106,7 +107,7 @@ index cc35afa..035dadc 100644
  	      if ((dummy_string[0 + BMI2_BIT / 8] & (1 << (BMI2_BIT % 8))) == 0)
  		break;
  	      CPUVEC_SETUP_coreihwl;
-@@ -385,9 +437,36 @@
+@@ -385,9 +438,36 @@
  	    case 0x5e:		/* Skylake */
  	    case 0x8e:		/* Kabylake */
  	    case 0x9e:		/* Kabylake */
@@ -143,7 +144,7 @@ index cc35afa..035dadc 100644
  	      if ((dummy_string[0 + BMI2_BIT / 8] & (1 << (BMI2_BIT % 8))) == 0)
  		break;
  	      if (gmp_workaround_skylake_cpuid_bug ())
-@@ -396,11 +475,19 @@
+@@ -396,11 +476,19 @@
  	      CPUVEC_SETUP_coreibwl;
  	      CPUVEC_SETUP_skylake;
  	      break;
@@ -163,7 +164,7 @@ index cc35afa..035dadc 100644
  	  break;
  	}
      }
-@@ -440,10 +527,36 @@
+@@ -440,10 +528,36 @@
  	  break;
  
  	case 0x17:		/* zen */

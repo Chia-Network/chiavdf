@@ -10,8 +10,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK="$ROOT_DIR/scripts/check-macos-gmp-build.sh"
 BUILD="$ROOT_DIR/scripts/build-macos-gmp.sh"
 
-# shellcheck source=../scripts/macos-gmp-release.sh disable=SC1091
-source "$ROOT_DIR/scripts/macos-gmp-release.sh"
+# shellcheck source=../scripts/gmp-pin.sh disable=SC1091
+source "$ROOT_DIR/scripts/gmp-pin.sh"
 
 fail() {
   echo "FAIL: $*" >&2

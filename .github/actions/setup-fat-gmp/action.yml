@@ -1,0 +1,75 @@
+name: Set up the CPU-selecting GMP
+description: >-
+  Build (or restore from the cache) the x86_64 GMP from scripts/build-fat-gmp.sh
+  on Windows, Linux and macOS Intel, and export CHIAVDF_GMP_PREFIX.
+
+outputs:
+  prefix:
+    description: Directory that contains GMP's include and lib directories
+    value: ${{ steps.prefix.outputs.prefix }}
+
+runs:
+  using: composite
+  steps:
+    # Forward slashes work in every shell, and in CMake.
+    - name: Choose the GMP prefix
+      id: prefix
+      shell: bash
+      run: |
+        temp=$RUNNER_TEMP
+        if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
+        echo "prefix=$temp/chiavdf-gmp" >> "$GITHUB_OUTPUT"
+
+    - name: Cache GMP
+      id: cache
+      uses: actions/cache@v6.1.0
+      with:
+        path: ${{ steps.prefix.outputs.prefix }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('scripts/build-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+
+    - name: Set up MSYS2
+      if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        release: false
+        update: true
+        install: >-
+          msys/m4
+          msys/lzip
+          msys/patch
+          base-devel
+          mingw-w64-x86_64-toolchain
+
+    - name: Build GMP (Windows)
+      if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      shell: msys2 {0}
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+      run: bash scripts/build-fat-gmp.sh "$PREFIX"
+
+    - name: Build GMP (Linux and macOS)
+      if: runner.os != 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then
+          sudo apt-get update -y -o Acquire::Retries=3
+          sudo apt-get install -y build-essential lzip m4
+        fi
+        scripts/build-fat-gmp.sh "$PREFIX"
+
+    # The Windows runners have no nm outside MSYS2; the build checked it there.
+    - name: Check that GMP selects its routines by CPU
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+      run: scripts/check-fat-gmp.sh "$PREFIX"
+
+    - name: Export the GMP prefix
+      shell: bash
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+      run: echo "CHIAVDF_GMP_PREFIX=$PREFIX" >> "$GITHUB_ENV"

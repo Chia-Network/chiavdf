@@ -24,6 +24,7 @@ sha256=be5c908a7a836c3a9bd9d62aa58563c5e9e7fef94c43a7f42dbc35bb6d02733c
 prefix=$1
 build_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/chiavdf-gmp-build"
 cflags="-O3 -std=gnu17"
+sha256_check=(sha256sum --check --status)
 library=lib/libgmp.a
 library_args=(--disable-shared --enable-static)
 windows=0
@@ -45,6 +46,7 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-x86_64)
     m4_path=$(command -v m4 || true)
     configure_args=("--build=x86_64-apple-darwin$(uname -r | cut -d. -f1)" --with-pic CC=clang CXX=clang++)
+    sha256_check=(shasum -a 256 -c -s)  # macOS has a different sha256sum
     library=lib/libgmp.dylib
     library_args=(--enable-shared --disable-static)
     # Same division method and minimum macOS as scripts/macos-gmp-release.sh.
@@ -64,11 +66,6 @@ fi
 "$m4_path" --version
 
 jobs=$(getconf _NPROCESSORS_ONLN)
-if command -v sha256sum >/dev/null; then
-  sha256_check=(sha256sum --check --status)
-else
-  sha256_check=(shasum -a 256 -c -s)
-fi
 
 mkdir -p "$build_root"
 cd "$build_root"

@@ -337,6 +337,36 @@ void mpz_gcdinv_settle(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a)
     mpz_clear(bound);
 }
 
+void mpz_gcdinv_one(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a)
+{
+    struct Scratch {
+        mpz_t r2, r1, co1, zero;
+        Scratch()
+        {
+            mpz_inits(r2, r1, co1, NULL);
+            mpz_init(zero);
+        }
+        ~Scratch()
+        {
+            mpz_clears(r2, r1, co1, NULL);
+            mpz_clear(zero);
+        }
+    };
+    static thread_local Scratch t;
+    mpz_set(t.r2, a);
+    // The Euclid sequence needs r1 < r2; b mod a keeps b's residue.
+    if (mpz_cmp(b, a) >= 0)
+        mpz_tdiv_r(t.r1, b, a);
+    else
+        mpz_set(t.r1, b);
+    // The partial GCD with L = 0 runs Euclid to the end. Then r2 == g and
+    // r_i == -co_i * b (mod a) at every step, so the inverse is -co2.
+    mpz_xgcd_partial_fixed(v, t.co1, t.r2, t.r1, t.zero);
+    mpz_swap(g, t.r2);
+    mpz_neg(v, v);
+    mpz_gcdinv_settle(g, v, b, a);
+}
+
 void mpz_gcdinv_pair(mpz_ptr ga, mpz_ptr va, mpz_srcptr ba, mpz_srcptr aa,
                      mpz_ptr gb, mpz_ptr vb, mpz_srcptr bb, mpz_srcptr ab)
 {

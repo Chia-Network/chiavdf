@@ -145,6 +145,7 @@ if(GENERATE_ASM_TRACKING_DATA)
 endif()
 set(VDF_COMMON_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
 )
 
 set(VDF_ASM_SOURCES)
@@ -270,6 +271,7 @@ if(BUILD_PYTHON)
   pybind11_add_module(_chiavdf
     ${CMAKE_CURRENT_SOURCE_DIR}/python_bindings/fastvdf.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
   )
 
   target_link_libraries(_chiavdf PRIVATE ${GMP_LIBRARIES} ${GMPXX_LIBRARIES})
@@ -418,7 +420,7 @@ if(BUILD_VDF_TESTS)
   add_executable(regression_unit_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/regression_unit_tests.cpp
   )
-  target_sources(regression_unit_tests PRIVATE ${VDF_COMMON_SOURCES} ${VDF_ASM_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/hw/timelord_live_control.cpp ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp)
+  target_sources(regression_unit_tests PRIVATE ${VDF_COMMON_SOURCES} ${VDF_ASM_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/hw/timelord_live_control.cpp)
   target_compile_definitions(regression_unit_tests PRIVATE ${VDF_COMMON_DEFINITIONS})
   vdf_add_boost_includes(regression_unit_tests)
   target_link_libraries(
@@ -458,7 +460,6 @@ if(BUILD_HW_TOOLS)
   set(HW_COMMON_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/vdf_base.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/prover_runtime.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/hw/hw_util.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/hw/hw_proof.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/hw/hw_proof_fill.cpp
@@ -620,10 +621,12 @@ endif()
 add_executable(verifier_test
   ${CMAKE_CURRENT_SOURCE_DIR}/verifier_test.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
 )
 add_executable(stress_test
   ${CMAKE_CURRENT_SOURCE_DIR}/stress_test.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
 )
 
 target_link_libraries(verifier_test PRIVATE ${GMP_LIBRARIES} ${GMPXX_LIBRARIES})
@@ -638,10 +641,12 @@ if(BUILD_CHIAVDFC)
   add_library(chiavdfc_shared SHARED
           ${CMAKE_CURRENT_SOURCE_DIR}/c_bindings/c_wrapper.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
+          ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
   )
   add_library(chiavdfc_static STATIC
           ${CMAKE_CURRENT_SOURCE_DIR}/c_bindings/c_wrapper.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
+          ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
   )
   target_compile_definitions(chiavdfc_shared PRIVATE ${VDF_COMMON_DEFINITIONS})
   target_compile_definitions(chiavdfc_static PRIVATE ${VDF_COMMON_DEFINITIONS})

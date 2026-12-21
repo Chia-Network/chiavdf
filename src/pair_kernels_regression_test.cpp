@@ -196,6 +196,8 @@ TEST(PairKernelsRegressionTest, PairedGcdsMatchReference)
             mpz_gcdinv_pair(g[0].impl, v[0].impl, b[0].impl, a[0].impl, g[1].impl, v[1].impl, b[1].impl, a[1].impl);
             for (int j = 0; j < 2; j++) {
                 ExpectGcdext(g[j], v[j], b[j], a[j]);
+                mpz_gcdinv_one(g[j].impl, v[j].impl, b[j].impl, a[j].impl);
+                ExpectGcdext(g[j], v[j], b[j], a[j]);
                 non_coprime += mpz_cmp_ui(g[j].impl, 1) != 0;
             }
         }
@@ -215,6 +217,8 @@ TEST(PairKernelsRegressionTest, GcdinvEdgesAndFallbackMatchGmp)
         mpz_gcdinv_pair(g[0].impl, v[0].impl, b.impl, a.impl, g[1].impl, v[1].impl, b.impl, a.impl);
         ExpectGcdext(g[0], v[0], b, a);
         ExpectGcdext(g[1], v[1], b, a);
+        mpz_gcdinv_one(g[0].impl, v[0].impl, b.impl, a.impl);
+        ExpectGcdext(g[0], v[0], b, a);
     }
 
     // A valid inverse in the wrong residue class representative (v + a/g)

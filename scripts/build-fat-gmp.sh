@@ -8,7 +8,7 @@
 # copied next to libgmp.a.
 # Linux, static: linked into the timelord. The wheels build their own copy in
 # pyproject.toml, because auditwheel bundles a shared libgmp.
-# macOS Intel, shared: replaces the baseline-only GMP in the prebuilt
+# macOS Intel, shared and static: replaces the baseline-only GMP in the prebuilt
 # dependencies (.github/actions/install-macos-intel-deps).
 set -euo pipefail
 
@@ -48,7 +48,7 @@ case "$(uname -s)-$(uname -m)" in
     configure_args=("--build=x86_64-apple-darwin$(uname -r | cut -d. -f1)" --with-pic CC=clang CXX=clang++)
     sha256_check=(shasum -a 256 -c -s)  # macOS has a different sha256sum
     library=lib/libgmp.dylib
-    library_args=(--enable-shared --disable-static)
+    library_args=(--enable-shared --enable-static)
     # Same division method and minimum macOS as scripts/macos-gmp-release.sh.
     cflags="$cflags -DHGCD2_DIV2_METHOD=1"
     export MACOSX_DEPLOYMENT_TARGET=11.0

@@ -270,8 +270,7 @@ if(BUILD_PYTHON)
 
   pybind11_add_module(_chiavdf
     ${CMAKE_CURRENT_SOURCE_DIR}/python_bindings/fastvdf.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
+    ${VDF_COMMON_SOURCES}
   )
 
   target_link_libraries(_chiavdf PRIVATE ${GMP_LIBRARIES} ${GMPXX_LIBRARIES})
@@ -620,13 +619,11 @@ endif()
 
 add_executable(verifier_test
   ${CMAKE_CURRENT_SOURCE_DIR}/verifier_test.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
+  ${VDF_COMMON_SOURCES}
 )
 add_executable(stress_test
   ${CMAKE_CURRENT_SOURCE_DIR}/stress_test.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
+  ${VDF_COMMON_SOURCES}
 )
 
 target_link_libraries(verifier_test PRIVATE ${GMP_LIBRARIES} ${GMPXX_LIBRARIES})
@@ -640,13 +637,11 @@ endif()
 if(BUILD_CHIAVDFC)
   add_library(chiavdfc_shared SHARED
           ${CMAKE_CURRENT_SOURCE_DIR}/c_bindings/c_wrapper.cpp
-          ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
-          ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
+          ${VDF_COMMON_SOURCES}
   )
   add_library(chiavdfc_static STATIC
           ${CMAKE_CURRENT_SOURCE_DIR}/c_bindings/c_wrapper.cpp
-          ${CMAKE_CURRENT_SOURCE_DIR}/refcode/lzcnt.c
-          ${CMAKE_CURRENT_SOURCE_DIR}/pair_kernels.cpp
+          ${VDF_COMMON_SOURCES}
   )
   target_compile_definitions(chiavdfc_shared PRIVATE ${VDF_COMMON_DEFINITIONS})
   target_compile_definitions(chiavdfc_static PRIVATE ${VDF_COMMON_DEFINITIONS})

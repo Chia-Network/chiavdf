@@ -337,8 +337,38 @@ void mpz_gcdinv_settle(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a)
     mpz_clear(bound);
 }
 
+namespace {
+
+bool gcdinv_in_contract(mpz_srcptr b, mpz_srcptr a)
+{
+    return mpz_sgn(a) > 0 && mpz_sgn(b) >= 0;
+}
+
+// The Euclid sequence needs r1 < r2; b mod a keeps b's residue.
+void gcdinv_prepare(mpz_ptr r2, mpz_ptr r1, mpz_srcptr b, mpz_srcptr a)
+{
+    mpz_set(r2, a);
+    if (mpz_cmp(b, a) >= 0)
+        mpz_tdiv_r(r1, b, a);
+    else
+        mpz_set(r1, b);
+}
+
+void gcdinv_finish(mpz_ptr g, mpz_ptr v, mpz_ptr r2, mpz_srcptr b, mpz_srcptr a)
+{
+    mpz_swap(g, r2);
+    mpz_neg(v, v);
+    mpz_gcdinv_settle(g, v, b, a);
+}
+
+}  // namespace
+
 void mpz_gcdinv_one(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a)
 {
+    if (!gcdinv_in_contract(b, a)) {
+        mpz_gcdext(g, v, NULL, b, a);
+        return;
+    }
     struct Scratch {
         mpz_t r2, r1, co1, zero;
         Scratch()
@@ -353,18 +383,11 @@ void mpz_gcdinv_one(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a)
         }
     };
     static thread_local Scratch t;
-    mpz_set(t.r2, a);
-    // The Euclid sequence needs r1 < r2; b mod a keeps b's residue.
-    if (mpz_cmp(b, a) >= 0)
-        mpz_tdiv_r(t.r1, b, a);
-    else
-        mpz_set(t.r1, b);
+    gcdinv_prepare(t.r2, t.r1, b, a);
     // The partial GCD with L = 0 runs Euclid to the end. Then r2 == g and
     // r_i == -co_i * b (mod a) at every step, so the inverse is -co2.
     mpz_xgcd_partial_fixed(v, t.co1, t.r2, t.r1, t.zero);
-    mpz_swap(g, t.r2);
-    mpz_neg(v, v);
-    mpz_gcdinv_settle(g, v, b, a);
+    gcdinv_finish(g, v, t.r2, b, a);
 }
 
 void mpz_gcdinv_pair(mpz_ptr ga, mpz_ptr va, mpz_srcptr ba, mpz_srcptr aa,
@@ -388,23 +411,19 @@ void mpz_gcdinv_pair(mpz_ptr ga, mpz_ptr va, mpz_srcptr ba, mpz_srcptr aa,
     static thread_local Scratch t;
     const mpz_srcptr bs[2] = {ba, bb}, as[2] = {aa, ab};
     mpz_ptr gs[2] = {ga, gb}, vs[2] = {va, vb};
-    for (int k = 0; k < 2; ++k) {
-        mpz_set(t.r2[k], as[k]);
-        // The Euclid sequence needs r1 < r2; b mod a keeps b's residue.
-        if (mpz_cmp(bs[k], as[k]) >= 0)
-            mpz_tdiv_r(t.r1[k], bs[k], as[k]);
-        else
-            mpz_set(t.r1[k], bs[k]);
+    if (!gcdinv_in_contract(ba, aa) || !gcdinv_in_contract(bb, ab)) {
+        for (int k = 0; k < 2; ++k)
+            mpz_gcdext(gs[k], vs[k], NULL, bs[k], as[k]);
+        return;
     }
+    for (int k = 0; k < 2; ++k)
+        gcdinv_prepare(t.r2[k], t.r1[k], bs[k], as[k]);
     // The partial GCD with L = 0 runs Euclid to the end. Then r2 == g and
     // r_i == -co_i * b (mod a) at every step, so the inverse is -co2.
     mpz_xgcd_partial_pair(va, t.co1[0], t.r2[0], t.r1[0], t.zero,
                           vb, t.co1[1], t.r2[1], t.r1[1], t.zero);
-    for (int k = 0; k < 2; ++k) {
-        mpz_swap(gs[k], t.r2[k]);
-        mpz_neg(vs[k], vs[k]);
-        mpz_gcdinv_settle(gs[k], vs[k], bs[k], as[k]);
-    }
+    for (int k = 0; k < 2; ++k)
+        gcdinv_finish(gs[k], vs[k], t.r2[k], bs[k], as[k]);
 }
 
 void qfb_nudupl_pair(qfb* rx, const qfb* fx, qfb* ry, const qfb* fy,
@@ -418,7 +437,7 @@ void qfb_nudupl_pair(qfb* rx, const qfb* fx, qfb* ry, const qfb* fy,
 
     for (int j = 0; j < 2; ++j)
         qfb_nudupl_prepare(*c[j], f[j]);
-    if (pair_full_gcd && mpz_sgn(cx.a1) > 0 && mpz_sgn(cy.a1) > 0) {
+    if (pair_full_gcd) {
         mpz_gcdinv_pair(cx.s, cx.v2, cx.b_abs, cx.a1, cy.s, cy.v2, cy.b_abs, cy.a1);
     } else {
         for (int j = 0; j < 2; ++j)

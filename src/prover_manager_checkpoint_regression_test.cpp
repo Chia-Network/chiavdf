@@ -38,13 +38,19 @@ TEST(ProverManagerCheckpointRegressionTest, FastStorageFinishedBeforeCheckpointD
     ProverManager pm(D, &weso, &storage, 1, 1);
     pm.start();
 
-    ASSERT_EQ(mpz_sgn(weso.checkpoints[1].a.impl), 0);
     MarkFirstWindowFinished(storage);
-    std::this_thread::sleep_for(std::chrono::seconds(1));
 
+    std::atomic<bool> done{false};
+    std::thread prover([&] {
+        pm.Prove(1 << 16);
+        done = true;
+    });
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    EXPECT_FALSE(done.load());
     EXPECT_EQ(mpz_sgn(weso.checkpoints[1].a.impl), 0);
-    EXPECT_EQ(storage.GetFinishedSegment(), 1u << 16);
+
     pm.stop();
+    prover.join();
 }
 
 // After that early FastStorage finish, the same window must still prove once
@@ -74,11 +80,7 @@ TEST(ProverManagerCheckpointRegressionTest, ProvesAfterWorkerStoresCheckpoint)
     }
     weso.checkpoints[1] = y;
     weso.iterations = 1 << 16;
-    {
-        std::lock_guard<std::mutex> lk(new_event_mutex);
-        new_event = true;
-    }
-    new_event_cv.notify_all();
+    NotifyNewEvent();
 
     std::atomic<bool> done{false};
     Proof proof;

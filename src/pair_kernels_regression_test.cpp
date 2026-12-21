@@ -221,6 +221,19 @@ TEST(PairKernelsRegressionTest, GcdinvEdgesAndFallbackMatchGmp)
         ExpectGcdext(g[0], v[0], b, a);
     }
 
+    // Out-of-contract signs still have to match mpz_gcdext.
+    const integer signed_a[] = {-a, a, -a};
+    const integer signed_b[] = {f.chain[1].a, -f.chain[1].a, -f.chain[2].a};
+    for (int i = 0; i < 3; i++) {
+        integer g[2], v[2];
+        mpz_gcdinv_one(g[0].impl, v[0].impl, signed_b[i].impl, signed_a[i].impl);
+        ExpectGcdext(g[0], v[0], signed_b[i], signed_a[i]);
+        mpz_gcdinv_pair(g[0].impl, v[0].impl, signed_b[i].impl, signed_a[i].impl,
+                        g[1].impl, v[1].impl, signed_b[i].impl, signed_a[i].impl);
+        ExpectGcdext(g[0], v[0], signed_b[i], signed_a[i]);
+        ExpectGcdext(g[1], v[1], signed_b[i], signed_a[i]);
+    }
+
     // A valid inverse in the wrong residue class representative (v + a/g)
     // breaks the bound, and must be replaced by mpz_gcdext's.
     integer b = f.chain[3].a * integer(6), m;

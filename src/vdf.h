@@ -253,24 +253,13 @@ void repeated_square(uint64_t iterations, form f, const integer& D, const intege
 
             // n-weso specific logic.
             if (fast_algorithm) {
-                if (fast_storage != NULL) {
+                if (fast_storage != NULL)
                     fast_storage->SubmitCheckpoint(static_cast<FastAlgorithmCallback*> (weso)->y_ret, last_checkpoint);
-                    // FastStorage can finish a window before this worker stores the
-                    // endpoint checkpoint. Wake the prover so it can start once both
-                    // the intermediates and that checkpoint are ready.
-                    {
-                        std::lock_guard<std::mutex> lk(new_event_mutex);
-                        new_event = true;
-                    }
-                    new_event_cv.notify_all();
-                } else if (last_checkpoint % (1 << 16) == 0) {
-                    // Notify prover event loop, we have a new segment with intermediates stored.
-                    {
-                        std::lock_guard<std::mutex> lk(new_event_mutex);
-                        new_event = true;
-                    }
-                    new_event_cv.notify_all();
-                }
+                // The endpoint checkpoint is stored only when this worker reaches
+                // the window end. FastStorage may already have finished the window,
+                // so wake the prover here rather than on every 2^15 submit.
+                if (last_checkpoint % (1 << 16) == 0)
+                    NotifyNewEvent();
             }
 
             // 2-weso specific logic.
@@ -466,9 +455,8 @@ class ProverManager {
         {
             std::lock_guard<std::mutex> lk(new_event_mutex);
             stopped = true;
-            new_event = true;
         }
-        new_event_cv.notify_all();
+        NotifyNewEvent();
         main_loop->join();
         std::cout << "Prover event loop finished.\n" << std::flush;
 
@@ -712,13 +700,11 @@ class ProverManager {
             }
 
             if (fast_storage != NULL) {
-                intermediates_iter = fast_storage -> GetFinishedSegment();
                 // A finished FastStorage window is not enough. The segment proof
                 // copies the endpoint checkpoint, and that checkpoint is stored
                 // only when this worker reaches the window end. An unwritten
                 // checkpoint is the zero form, and GetB divides by zero in reduce.
-                if (intermediates_iter > vdf_iteration)
-                    intermediates_iter = vdf_iteration;
+                intermediates_iter = std::min<uint64_t>(fast_storage->GetFinishedSegment(), vdf_iteration);
             } else {
                 intermediates_iter = vdf_iteration;
             }

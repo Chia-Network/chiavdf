@@ -6,13 +6,12 @@
 # not look in a sibling lib directory. Every shipped exe and DLL therefore
 # lives in bin/. The set of DLLs is the import closure of those binaries:
 # each non-system import must exist in bin/ under the name in the import
-# table. MPIR's proxy loads its CPU variant from the directory that contains
-# mpir.dll, so the other native DLLs in that directory ship with it. The VC++
-# runtime is copied from the MSVC redist and is part of the closure. The zip
-# is launched from an empty directory with a PATH that contains only the
-# system directories. ListSignFiles reports the six chiavdf executables and the
-# MPIR DLLs for Chia-Network/actions/sign/azure-windows; the VC++ runtime and
-# the FTDI DLLs keep their vendor signatures. Package verifies every shipped
+# table. GMP is linked into the executables. The VC++ runtime is copied from
+# the MSVC redist and is part of the closure. The zip is launched from an empty
+# directory with a PATH that contains only the system directories.
+# ListSignFiles reports the six chiavdf executables for
+# Chia-Network/actions/sign/azure-windows; the VC++ runtime and the FTDI DLLs
+# keep their vendor signatures. Package verifies every shipped
 # Authenticode signature, requires a timestamp and the expected Chia signer for
 # our signed files, and accepts the vendor chain for the remaining DLLs.
 #
@@ -58,7 +57,6 @@ $BundleExes = @(
 )
 
 $DllSourceDirs = @(
-    (Join-Path $RepoRoot 'mpir_gc_x64'),
     (Join-Path $RepoRoot 'src/hw/libft4222')
 )
 
@@ -357,7 +355,6 @@ function Get-ShippedBinaries {
 
 function Get-BinariesWeSign {
     param([Parameter(Mandatory = $true)][string]$BinDir)
-    $mpirRoot = (Resolve-Path -LiteralPath (Join-Path $RepoRoot 'mpir_gc_x64')).Path
     $paths = [System.Collections.Generic.List[string]]::new()
     foreach ($exe in $BundleExes) {
         $path = Join-Path $BinDir $exe
@@ -365,21 +362,6 @@ function Get-BinariesWeSign {
             throw "Missing expected binary to sign: $path"
         }
         $paths.Add($path)
-    }
-    foreach ($dll in @(Get-RequiredRuntimeDlls (Get-BuildExePaths))) {
-        $sourceDir = [System.IO.Path]::GetDirectoryName($dll.Source)
-        if (-not $sourceDir.Equals($mpirRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-            continue
-        }
-        $path = Join-Path $BinDir $dll.Name
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Missing MPIR DLL to sign: $path"
-        }
-        $paths.Add($path)
-    }
-    $names = @($paths | ForEach-Object { [System.IO.Path]::GetFileName($_) })
-    if ($names -cnotcontains 'mpir.dll') {
-        throw 'mpir.dll was not selected for signing.'
     }
     return @($paths.ToArray())
 }

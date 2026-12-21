@@ -8,7 +8,7 @@
 namespace chiavdf {
 
 namespace detail {
-// Read the library's actual scalar types: MPIR can differ from GMP on Windows.
+// GMP's scalar parameters are long, which is 32 bits on Windows.
 template<class Function> struct gmp_set_scalar;
 template<class Result, class Scalar>
 struct gmp_set_scalar<Result (*)(mpz_ptr, Scalar)> {

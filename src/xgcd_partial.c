@@ -32,7 +32,7 @@
 #include "xgcd_lehmer_step.h"
 #include "xgcd_partial.h"
 
-#if !defined(__MPIR_VERSION) && (LONG_MAX < INT64_MAX)
+#if LONG_MAX < INT64_MAX
 #define CHIAVDF_GMP_NARROW_LONG 1
 #endif
 

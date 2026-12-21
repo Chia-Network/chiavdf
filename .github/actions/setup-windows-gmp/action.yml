@@ -1,0 +1,45 @@
+name: Set up Windows GMP
+description: >-
+  Build (or restore from the cache) the static MinGW GMP that every Windows
+  build links, and export CHIAVDF_GMP_PREFIX.
+
+runs:
+  using: composite
+  steps:
+    - name: Cache GMP
+      id: cache
+      uses: actions/cache@v6.1.0
+      with:
+        path: ${{ runner.temp }}/chiavdf-gmp
+        key: ${{ runner.os }}-${{ runner.arch }}-mingw-gmp-${{ hashFiles('scripts/build-fat-gmp.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+
+    - name: Set up MSYS2
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        release: false
+        update: true
+        install: >-
+          msys/m4
+          msys/lzip
+          msys/patch
+          base-devel
+          mingw-w64-x86_64-toolchain
+
+    - name: Build GMP
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: msys2 {0}
+      run: bash scripts/build-fat-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
+
+    - name: Export the GMP prefix
+      shell: pwsh
+      run: |
+        $prefix = Join-Path $env:RUNNER_TEMP 'chiavdf-gmp'
+        foreach ($archive in 'libgmp.a', 'libmingwex.a', 'libgcc.a') {
+          $path = Join-Path $prefix "lib/$archive"
+          if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Missing $path"
+          }
+        }
+        "CHIAVDF_GMP_PREFIX=$prefix" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8

@@ -8,7 +8,6 @@ option(BUILD_HW_TOOLS "Build hardware timelord tools" OFF)
 option(ENABLE_GNU_ASM "Enable GNU-style asm pipeline on x86/x64" ON)
 option(GENERATE_ASM_TRACKING_DATA "Emit asm tracking instrumentation data from compile_asm" OFF)
 option(HARDENING "Enable hardening" OFF)
-option(REQUIRE_MPIRXX "Require mpirxx/gmpxx C++ wrapper library on Windows" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -72,52 +71,33 @@ endif()
 if(WIN32)
   add_compile_definitions(CHIA_WINDOWS NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
 
-  if(CHIAVDF_GMP_PREFIX)
-    find_path(GMP_INCLUDES NAMES gmp.h PATHS "${CHIAVDF_GMP_PREFIX}/include" NO_DEFAULT_PATH)
-    find_library(GMP_LIBRARIES NAMES gmp PATHS "${CHIAVDF_GMP_PREFIX}/lib" NO_DEFAULT_PATH)
-    if(NOT GMP_INCLUDES OR NOT GMP_LIBRARIES)
-      message(FATAL_ERROR "GMP not found under CHIAVDF_GMP_PREFIX=${CHIAVDF_GMP_PREFIX}")
+  # Every Windows build links the static MinGW GMP from
+  # scripts/build-fat-gmp.sh, which picks its routines from the CPU at run time.
+  if(NOT CHIAVDF_GMP_PREFIX AND DEFINED ENV{CHIAVDF_GMP_PREFIX})
+    file(TO_CMAKE_PATH "$ENV{CHIAVDF_GMP_PREFIX}" CHIAVDF_GMP_PREFIX)
+  endif()
+  if(NOT CHIAVDF_GMP_PREFIX)
+    message(FATAL_ERROR
+      "Set CHIAVDF_GMP_PREFIX to a GMP built with scripts/build-fat-gmp.sh")
+  endif()
+  find_path(GMP_INCLUDES NAMES gmp.h PATHS "${CHIAVDF_GMP_PREFIX}/include" NO_DEFAULT_PATH)
+  find_library(GMP_LIBRARY NAMES gmp PATHS "${CHIAVDF_GMP_PREFIX}/lib" NO_DEFAULT_PATH)
+  if(NOT GMP_INCLUDES OR NOT GMP_LIBRARY)
+    message(FATAL_ERROR "GMP not found under CHIAVDF_GMP_PREFIX=${CHIAVDF_GMP_PREFIX}")
+  endif()
+  # The MinGW-built archive needs MinGW's runtime when clang-cl links it.
+  set(CHIAVDF_MINGW_LIBMINGWEX "${CHIAVDF_GMP_PREFIX}/lib/libmingwex.a" CACHE FILEPATH "MinGW libmingwex archive")
+  set(CHIAVDF_MINGW_LIBGCC "${CHIAVDF_GMP_PREFIX}/lib/libgcc.a" CACHE FILEPATH "MinGW libgcc archive")
+  foreach(runtime_archive "${CHIAVDF_MINGW_LIBMINGWEX}" "${CHIAVDF_MINGW_LIBGCC}")
+    if(NOT EXISTS "${runtime_archive}")
+      message(FATAL_ERROR "MinGW runtime archive not found: ${runtime_archive}")
     endif()
-    include_directories(${INCLUDE_DIRECTORIES} ${CMAKE_CURRENT_SOURCE_DIR} ${GMP_INCLUDES})
-    link_libraries(${GMP_LIBRARIES})
-    set(GMPXX_LIBRARIES "")
-    message(STATUS "GMP library found at ${GMP_LIBRARIES}")
-  else()
-  set(MPIR_LIBRARY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../mpir_gc_x64")
-  set(MPIR_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../mpir_gc_x64")
-  include_directories(
-    ${INCLUDE_DIRECTORIES}
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${MPIR_INCLUDE_DIR}
-  )
-  find_library(MPIR_LIBRARY NAMES mpir PATHS ${MPIR_LIBRARY_DIR} NO_DEFAULT_PATH)
-  if(MPIR_LIBRARY)
-    message(STATUS "MPIR library found at ${MPIR_LIBRARY}")
-    link_libraries(${MPIR_LIBRARY})
-  else()
-    message(FATAL_ERROR "MPIR library not found")
-  endif()
-
-  find_library(
-    MPIRXX_LIBRARY
-    NAMES mpirxx libmpirxx gmpxx libgmpxx
-    PATHS ${MPIR_LIBRARY_DIR} ${MPIR_LIBRARY_DIR}/lib ${MPIR_LIBRARY_DIR}/lib64
-    NO_DEFAULT_PATH
-  )
-  if(MPIRXX_LIBRARY)
-    message(STATUS "MPIRXX library found at ${MPIRXX_LIBRARY}")
-    set(GMPXX_LIBRARIES ${MPIRXX_LIBRARY})
-    link_libraries(${MPIRXX_LIBRARY})
-  else()
-    set(GMPXX_LIBRARIES "")
-    if(REQUIRE_MPIRXX)
-      message(FATAL_ERROR "MPIRXX library not found but REQUIRE_MPIRXX=ON")
-    endif()
-    message(STATUS "MPIRXX library not found; continuing without gmpxx iostream operators")
-  endif()
-
-  list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../mpir_gc_x64")
-  endif()
+  endforeach()
+  set(GMP_LIBRARIES "${GMP_LIBRARY}" "${CHIAVDF_MINGW_LIBMINGWEX}" "${CHIAVDF_MINGW_LIBGCC}")
+  # Nothing uses gmpxx's iostream operators, the only part that is not inline.
+  set(GMPXX_LIBRARIES "")
+  include_directories(${CMAKE_CURRENT_SOURCE_DIR} ${GMP_INCLUDES})
+  message(STATUS "GMP library found at ${GMP_LIBRARY}")
 else()
   find_package(GMP REQUIRED)
   find_package(GMPXX REQUIRED)
@@ -155,7 +135,7 @@ if(ENABLE_GNU_ASM AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i[3-6]86)$
   )
   target_compile_definitions(compile_asm PRIVATE ${VDF_COMMON_DEFINITIONS})
   if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    # mpir's gmpxx.h still uses legacy literal-operator spacing (operator"" _mpz),
+    # gmpxx.h still uses legacy literal-operator spacing (operator"" _mpz),
     # which clang-cl warns about; suppress for this utility target only.
     target_compile_options(
       compile_asm
@@ -169,14 +149,6 @@ if(ENABLE_GNU_ASM AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i[3-6]86)$
     target_compile_definitions(compile_asm PRIVATE CHIAOSX)
   endif()
   target_link_libraries(compile_asm PRIVATE ${GMP_LIBRARIES} ${GMPXX_LIBRARIES} Threads::Threads)
-  if(WIN32 AND CHIAVDF_MINGW_LIBMINGWEX AND CHIAVDF_MINGW_LIBGCC)
-    # Rust's Windows GMP archive is built by MinGW and needs its runtime when
-    # this MSVC/ClangCL build-time generator links against it.
-    target_link_libraries(compile_asm PRIVATE
-      "${CHIAVDF_MINGW_LIBMINGWEX}"
-      "${CHIAVDF_MINGW_LIBGCC}"
-    )
-  endif()
   if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     execute_process(
       COMMAND ${CMAKE_CXX_COMPILER} --print-resource-dir
@@ -195,31 +167,21 @@ if(ENABLE_GNU_ASM AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i[3-6]86)$
   set(ASM_AVX2_COMPILED ${CMAKE_CURRENT_BINARY_DIR}/avx2_asm_compiled.s)
   set(ASM_AVX512_COMPILED ${CMAKE_CURRENT_BINARY_DIR}/avx512_asm_compiled.s)
 
-  set(ASM_ENV)
-  if(WIN32)
-    set(ASM_PATH "$ENV{PATH}")
-    string(REPLACE ";" "\\;" ASM_PATH_ESC "${ASM_PATH}")
-    set(ASM_ENV
-      ${CMAKE_COMMAND} -E env
-      "PATH=${CMAKE_CURRENT_SOURCE_DIR}/../mpir_gc_x64\\;${ASM_PATH_ESC}"
-    )
-  endif()
-
   add_custom_command(
     OUTPUT ${ASM_COMPILED}
-    COMMAND ${ASM_ENV} compile_asm
+    COMMAND compile_asm
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     DEPENDS compile_asm
   )
   add_custom_command(
     OUTPUT ${ASM_AVX2_COMPILED}
-    COMMAND ${ASM_ENV} compile_asm avx2
+    COMMAND compile_asm avx2
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     DEPENDS compile_asm
   )
   add_custom_command(
     OUTPUT ${ASM_AVX512_COMPILED}
-    COMMAND ${ASM_ENV} compile_asm avx512
+    COMMAND compile_asm avx512
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     DEPENDS compile_asm
   )

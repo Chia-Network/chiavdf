@@ -36,8 +36,7 @@ void normalize(FixedInt* x)
         x->neg = 0;
 }
 
-// Limb access through the mpz fields, which GMP and MPIR share (MPIR lacks
-// GMP 6's mpz_limbs_* functions).
+// Limb access through the mpz fields.
 void from_mpz(FixedInt* x, mpz_srcptr z)
 {
     // Callers pass operands within kMaxInputLimbs and Euclid values derived

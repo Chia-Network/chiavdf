@@ -142,6 +142,10 @@ jobs:
       run: |
         ./scripts/setup-windows-clang.ps1
 
+    - name: Set up GMP on Windows
+      if: matrix.os.matrix == 'windows'
+      uses: ./.github/actions/setup-windows-gmp
+
     - name: Set up Windows SDK and CRT for clang-cl
       if: matrix.os.matrix == 'windows'
       uses: step-security/msvc-dev-cmd@v1.13.1

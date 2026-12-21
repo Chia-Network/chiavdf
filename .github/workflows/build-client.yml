@@ -208,6 +208,32 @@ jobs:
           scripts/build-macos-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
           echo "GMP_PREFIX=$RUNNER_TEMP/chiavdf-gmp" >> "$GITHUB_ENV"
 
+      # Ubuntu's libgmp picks baseline routines on CPUs newer than its model
+      # table, so the x86_64 packages link the patched build instead. GMP has no
+      # run-time CPU selection for ARM64; that package uses the system library.
+      - name: Cache release GMP (Linux x86_64)
+        if: matrix.os == 'ubuntu-latest' && matrix.config == 'optimized=1'
+        id: cache-linux-gmp
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/chiavdf-gmp
+          key: ${{ matrix.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('scripts/build-fat-gmp.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+
+      - name: Build release GMP (Linux x86_64)
+        if: matrix.os == 'ubuntu-latest' && matrix.config == 'optimized=1'
+        env:
+          GMP_CACHE_HIT: ${{ steps.cache-linux-gmp.outputs.cache-hit }}
+        run: |
+          if [ "$GMP_CACHE_HIT" != true ]; then
+            sudo apt-get update -y -o Acquire::Retries=3
+            sudo apt-get install -y build-essential lzip m4
+            scripts/build-fat-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
+          fi
+          {
+            echo "GMP_PREFIX=$RUNNER_TEMP/chiavdf-gmp"
+            echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/chiavdf-gmp"
+          } >> "$GITHUB_ENV"
+
       # Runtime workaround for TSAN-instrumented binaries on Ubuntu runners.
       # Apply before build because make TSAN=1 runs ./compile_asm during build.
       # See: https://github.com/google/sanitizers/issues/1716
@@ -226,9 +252,13 @@ jobs:
           ./scripts/get-libft4222.sh install
           cd src
           if [ -n "$RELEASE_TAG" ]; then
-            make ${{ matrix.config }} CHIAVDF_VERSION="$RELEASE_TAG" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
+            make ${{ matrix.config }} CHIAVDF_VERSION="$RELEASE_TAG" GMP_PREFIX="${GMP_PREFIX:-}" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
           else
-            make ${{ matrix.config }} -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
+            make ${{ matrix.config }} GMP_PREFIX="${GMP_PREFIX:-}" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
+          fi
+          if [ -n "${GMP_PREFIX:-}" ] && ldd vdf_client | grep libgmp; then
+            echo "vdf_client is linked to a shared libgmp, not to $GMP_PREFIX" >&2
+            exit 1
           fi
 
       - name: Build on macOS
@@ -250,24 +280,9 @@ jobs:
           path: C:\local\boost_*
           key: windows-boost-msvc-14.3-v1
 
-      - name: Read mpir pin
+      - name: Set up GMP on Windows
         if: matrix.os == 'windows-latest'
-        id: mpir-pin
-        shell: bash
-        run: echo "sha=$(tr -d '[:space:]' < scripts/mpir_gc_x64.commit)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache mpir checkout on Windows
-        if: matrix.os == 'windows-latest'
-        id: cache-mpir
-        uses: actions/cache@v6.1.0
-        with:
-          path: mpir_gc_x64
-          key: windows-mpir-gc-x64-${{ steps.mpir-pin.outputs.sha }}
-
-      - name: Checkout mpir for Windows
-        if: matrix.os == 'windows-latest' && steps.cache-mpir.outputs.cache-hit != 'true'
-        shell: bash
-        run: bash scripts/get-mpir-gc-x64.sh
+        uses: ./.github/actions/setup-windows-gmp
 
       - name: Install LLVM 22, Ninja and Boost on Windows
         if: matrix.os == 'windows-latest'
@@ -432,7 +447,7 @@ jobs:
           cd build
           # Keep native stderr as log output; emu binaries log diagnostics there.
           $PSNativeCommandUseErrorActionPreference = $false
-          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$PWD\..\mpir_gc_x64;$env:PATH"
+          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$env:PATH"
           # CI runners do not have FT4222 hardware attached; only validate binaries exist.
           if (-not (Test-Path ".\hw_test.exe")) { throw "hw_test.exe is missing" }
           if (-not (Test-Path ".\hw_vdf_client.exe")) { throw "hw_vdf_client.exe is missing" }
@@ -455,7 +470,7 @@ jobs:
         shell: pwsh
         run: |
           cd build
-          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$PWD\..\mpir_gc_x64;$env:PATH"
+          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$env:PATH"
           ctest -C Release --output-on-failure -R '^regression\.'
 
       - name: Run vdf tests (Windows, optimized smoke)
@@ -463,7 +478,7 @@ jobs:
         shell: pwsh
         run: |
           cd build
-          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$PWD\..\mpir_gc_x64;$env:PATH"
+          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$env:PATH"
           Write-Host "Running 1weso_test (fast smoke)"
           .\1weso_test.exe 1000
           if ($LASTEXITCODE -ne 0) { throw "1weso_test failed with exit code $LASTEXITCODE" }
@@ -476,7 +491,7 @@ jobs:
         shell: pwsh
         run: |
           cd build
-          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$PWD\..\mpir_gc_x64;$env:PATH"
+          $env:PATH = "$PWD;$PWD\..\src\hw\libft4222;$env:PATH"
           Write-Host "Running prover_test"
           $env:CHIAVDF_PROVER_TEST_FAST = "1"
           .\prover_test.exe
@@ -487,7 +502,7 @@ jobs:
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            export PATH="$PWD/build:$PWD/src/hw/libft4222:$PWD/mpir_gc_x64:$PATH"
+            export PATH="$PWD/build:$PWD/src/hw/libft4222:$PATH"
             cd build
           else
             cd src
@@ -594,8 +609,8 @@ jobs:
             src/hw/libft4222/*.dylib
 
       # sign-windows downloads this into the workspace root and expects the
-      # build/, src/hw/libft4222/ (including the staged FTDI driver), and
-      # mpir_gc_x64/ paths to be preserved.
+      # build/ and src/hw/libft4222/ (including the staged FTDI driver) paths
+      # to be preserved.
       - name: Upload binaries artifact (Windows)
         if: matrix.os == 'windows-latest' && matrix.config == 'optimized=1'
         uses: actions/upload-artifact@v7
@@ -614,7 +629,6 @@ jobs:
             src/hw/libft4222/*.dll
             src/hw/libft4222/*.lib
             src/hw/libft4222/driver/**
-            mpir_gc_x64/*.dll
 
       - name: Assemble Ubuntu .deb (same runner as build)
         if: startsWith(matrix.os, 'ubuntu') && matrix.config == 'optimized=1'
@@ -680,7 +694,6 @@ jobs:
             'build/hw_test.exe',
             'build/emu_hw_vdf_client.exe',
             'build/hw_vdf_client.exe',
-            'mpir_gc_x64/mpir.dll',
             'src/hw/libft4222',
             'src/hw/libft4222/driver/ftdibus.inf',
             'src/hw/libft4222/driver/amd64/ftdibus.sys'
@@ -766,7 +779,6 @@ jobs:
             'build/hw_test.exe',
             'build/emu_hw_vdf_client.exe',
             'build/hw_vdf_client.exe',
-            'mpir_gc_x64/mpir.dll',
             'src/hw/libft4222',
             'src/hw/libft4222/driver/ftdibus.inf',
             'src/hw/libft4222/driver/ftdibus.cat',
@@ -821,7 +833,7 @@ jobs:
           $files | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8NoBOM
           "EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8NoBOM
 
-      - name: Sign Windows chiavdf executables and MPIR DLLs
+      - name: Sign Windows chiavdf executables
         uses: Chia-Network/actions/sign/azure-windows@b2a0d3030aa5d5c8f9b8f3b8d1e4bda2d09bf916 # main
         with:
           azure_tenant_id: ${{ secrets.AZURE_SIGNING_TENANT_ID }}

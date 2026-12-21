@@ -31,22 +31,22 @@ endif
 CFLAGS += $(LTO_FLAGS) $(NOPIE)
 LDFLAGS += $(LTO_FLAGS) $(NOPIE) -g
 ifeq ($(OS),Windows_NT)
-LDLIBS += -lmpirxx -lmpir -lws2_32
+LDLIBS += -lgmpxx -lgmp -lws2_32
 CXXFLAGS += $(LTO_FLAGS) -std=c++20 -D VDF_MODE=$(VDF_MODE) -D FAST_MACHINE=1 $(NOPIE) -fvisibility=hidden
 else
 LDLIBS += -lgmpxx -lgmp -pthread
 CXXFLAGS += $(LTO_FLAGS) -std=c++20 -D VDF_MODE=$(VDF_MODE) -D FAST_MACHINE=1 -pthread $(NOPIE) -fvisibility=hidden
 endif
-ifeq ($(UNAME),Darwin)
-CXXFLAGS += -D CHIAOSX=1
-LDFLAGS += -Wl,-headerpad_max_install_names
-# A GMP from scripts/build-macos-gmp.sh (macOS arm64 releases) must come before
-# Homebrew's, which CI still installs.
+# A release GMP (scripts/build-fat-gmp.sh on Linux x86_64, build-macos-gmp.sh on
+# macOS arm64) must come before the system or Homebrew one, which CI also has.
 ifneq ($(GMP_PREFIX),)
 CXXFLAGS += -I$(GMP_PREFIX)/include
 CFLAGS += -I$(GMP_PREFIX)/include
 LDFLAGS += -L$(GMP_PREFIX)/lib
 endif
+ifeq ($(UNAME),Darwin)
+CXXFLAGS += -D CHIAOSX=1
+LDFLAGS += -Wl,-headerpad_max_install_names
 # Homebrew (common on macOS) installs boost/gmp to /opt/homebrew or /usr/local
 ifneq ($(wildcard /opt/homebrew/include/boost/asio.hpp),)
 CXXFLAGS += -I/opt/homebrew/include

@@ -25,13 +25,13 @@ runs:
       uses: actions/cache@v6.1.0
       with:
         path: ${{ steps.prefix.outputs.prefix }}
-        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('scripts/build-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
 
     - name: Set up MSYS2
       if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
       uses: msys2/setup-msys2@v2
       with:
-        msystem: MINGW64
+        msystem: UCRT64
         release: false
         update: true
         install: >-
@@ -39,7 +39,7 @@ runs:
           msys/lzip
           msys/patch
           base-devel
-          mingw-w64-x86_64-toolchain
+          mingw-w64-ucrt-x86_64-toolchain
 
     - name: Build GMP (Windows)
       if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'

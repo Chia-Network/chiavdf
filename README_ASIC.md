@@ -271,7 +271,7 @@ The Windows workflow job configures CMake with Ninja and `clang-cl`. Run it from
 powershell -ExecutionPolicy Bypass -File scripts/get-libft4222.ps1 install
 ```
 
-GMP is linked statically. Build it once in an MSYS2 MINGW64 shell with the packages `msys/m4 msys/lzip msys/patch base-devel mingw-w64-x86_64-toolchain`:
+GMP is linked statically. Build it once in an MSYS2 UCRT64 shell with the packages `msys/m4 msys/lzip msys/patch base-devel mingw-w64-ucrt-x86_64-toolchain`:
 
 ```bash
 bash scripts/build-fat-gmp.sh 'C:\chiavdf-gmp'

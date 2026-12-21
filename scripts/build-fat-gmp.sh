@@ -7,7 +7,7 @@
 # (--enable-fat plus scripts/gmp-6.3.0-fat-isa.patch). GMP has no such build for
 # ARM64, so there GMP's configure picks the routines.
 #
-# Windows (MSYS2 MINGW64 shell), static: the wheels, the timelord, the C
+# Windows (MSYS2 UCRT64 shell), static: the wheels, the timelord, the C
 # libraries and the Rust crate. The MinGW runtime archives that libgmp.a needs
 # are copied next to it.
 # Linux, static: the wheels and the x86_64 timelord.
@@ -39,11 +39,14 @@ library_args=(--disable-shared --enable-static --with-pic)
 # HAVE_HOST_CPU_<build machine>, and longlong.h then uses instructions such as
 # mulx in the C code, which older CPUs do not have. --enable-fat does not undo that.
 case "$(uname -s)-$(uname -m)" in
-  MINGW*-x86_64 | MSYS*-x86_64)
+  UCRT64*-x86_64 | MINGW*-x86_64 | MSYS*-x86_64)
     m4_path=/usr/bin/m4.exe
     prefix=$(cygpath -u "$prefix")
     compiler=x86_64-w64-mingw32-gcc
     platform_args=(--build=x86_64-pc-msys --host=x86_64-w64-mingw32)
+    # Take fprintf from libmingwex.a. MSVC's C runtime has it only inline, or in
+    # a library that every program linking libgmp.a would have to add.
+    cflags="$cflags -D__USE_MINGW_ANSI_STDIO=1"
     ;;
   Linux-x86_64)
     platform_args=(--build=x86_64-pc-linux-gnu)

@@ -202,11 +202,9 @@ jobs:
       # The arm64 release bundle ships GMP built from source with
       # HGCD2_DIV2_METHOD=1 instead of the Homebrew bottle; see the script.
       # Homebrew GMP stays installed for the other macOS jobs.
-      - name: Build release GMP (macOS arm64)
+      - name: Set up release GMP (macOS arm64)
         if: env.RELEASE_GMP == '1'
-        run: |
-          scripts/build-fat-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
-          echo "CHIAVDF_GMP_PREFIX=$RUNNER_TEMP/chiavdf-gmp" >> "$GITHUB_ENV"
+        uses: ./.github/actions/setup-fat-gmp
 
       - name: Set up GMP on Linux
         if: startsWith(matrix.os, 'ubuntu')

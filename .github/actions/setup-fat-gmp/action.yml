@@ -1,7 +1,7 @@
 name: Set up GMP
 description: >-
   Build (or restore from the cache) the GMP from scripts/build-fat-gmp.sh on
-  Windows, Linux and macOS Intel, and export CHIAVDF_GMP_PREFIX.
+  Windows, Linux and macOS, and export CHIAVDF_GMP_PREFIX.
 
 inputs:
   container:
@@ -27,6 +27,19 @@ runs:
         if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
         echo "prefix=$temp/chiavdf-gmp" >> "$GITHUB_OUTPUT"
 
+    # For the cache key, so that a new compiler rebuilds GMP. A container's
+    # compiler cannot be seen from here, and Windows installs MSYS2 only on a
+    # cache miss.
+    - name: Find the compiler version
+      id: compiler
+      if: runner.os != 'Windows' && inputs.container == ''
+      shell: bash
+      run: |
+        compiler=gcc
+        if [ "$RUNNER_OS" = macOS ]; then compiler=clang; fi
+        version=$("$compiler" --version)
+        echo "version=$(printf '%s' "${version%%$'\n'*}" | tr -cs 'A-Za-z0-9.' -)" >> "$GITHUB_OUTPUT"
+
     # The key covers the check scripts, which the build runs, so a cached copy has
     # passed the current checks.
     - name: Cache GMP
@@ -34,7 +47,7 @@ runs:
       uses: actions/cache@v6.1.0
       with:
         path: ${{ steps.prefix.outputs.prefix }}
-        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/check-x86-64-baseline.sh', 'scripts/gmp-source.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}${{ steps.compiler.outputs.version }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/check-x86-64-baseline.sh', 'scripts/gmp-source.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
 
     # MSYS2 ships rolling packages, and neither they nor this action are pinned.
     # That is an accepted risk. The last step logs the versions that built this GMP.

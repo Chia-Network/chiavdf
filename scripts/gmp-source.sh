@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # the variables are used by the scripts that source this file
 # The one GMP release that chiavdf builds from source, its macOS flags, and the
-# function that downloads and unpacks it. Sourced by
-# scripts/build-fat-gmp.sh (Windows, Linux and macOS Intel),
-# scripts/build-macos-gmp.sh (macOS arm64) and scripts/check-macos-gmp-build.sh.
+# function that downloads and unpacks it. Sourced by scripts/build-fat-gmp.sh and
+# scripts/check-macos-gmp-build.sh.
 
 GMP_VERSION=6.3.0
 GMP_SHA256=be5c908a7a836c3a9bd9d62aa58563c5e9e7fef94c43a7f42dbc35bb6d02733c
@@ -20,14 +19,15 @@ GMP_URLS=(
 # composition, and HGCD2_DIV2_METHOD=1 is markedly faster on Apple cores. No
 # -mcpu flag: the arm64 bundle has to run on every Apple Silicon Mac, and
 # -mcpu=apple-m1 measured no faster than plain -O3.
-GMP_CFLAGS="-O3 -DHGCD2_DIV2_METHOD=1"
-GMP_CXXFLAGS="-O3"
+GMP_CFLAGS="-O3 -DHGCD2_DIV2_METHOD=1 -std=gnu17"
+GMP_CXXFLAGS="-O3 -std=gnu++17"
 # GMP 6.3.0's libtool links -flat_namespace when the deployment target is unset
 # or 10.0-10.2. 11.0 is the first Apple Silicon release.
 GMP_DEPLOYMENT_TARGET=11.0
 
-# The lines that identify the macOS arm64 release build. The build links them
-# into the __TEXT,__chiavdf_gmp section; the check requires each of them exactly.
+# The lines that identify the macOS arm64 release build. The build links its build
+# info, which contains them, into the __TEXT,__chiavdf_gmp section; the check
+# requires each of them exactly.
 gmp_release_identity() {
   printf 'gmp %s sha256 %s\n' "$GMP_VERSION" "$GMP_SHA256"
   printf 'CFLAGS=%s\n' "$GMP_CFLAGS"

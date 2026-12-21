@@ -205,7 +205,7 @@ jobs:
       - name: Build release GMP (macOS arm64)
         if: env.RELEASE_GMP == '1'
         run: |
-          scripts/build-macos-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
+          scripts/build-fat-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
           echo "CHIAVDF_GMP_PREFIX=$RUNNER_TEMP/chiavdf-gmp" >> "$GITHUB_ENV"
 
       - name: Set up GMP on Linux

@@ -72,7 +72,7 @@ if(WIN32)
   add_compile_definitions(CHIA_WINDOWS NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
 endif()
 
-# A GMP built with scripts/build-fat-gmp.sh or build-macos-gmp.sh, from a CMake or
+# A GMP built with scripts/build-fat-gmp.sh, from a CMake or
 # an environment variable. Windows needs one. Elsewhere the default is the
 # system's GMP.
 if(NOT CHIAVDF_GMP_PREFIX)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fail unless a macOS release zip ships the GMP from scripts/build-macos-gmp.sh.
+# Fail unless a macOS release zip ships the GMP from scripts/build-fat-gmp.sh.
 #
 # That build links a __TEXT,__chiavdf_gmp section into libgmp and libgmpxx with
 # the identity lines from scripts/gmp-source.sh (version, tarball hash,

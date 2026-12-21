@@ -3,12 +3,12 @@
 # The macOS arm64 job runs the real tools against the shipped zip; this runs on
 # Linux. Each fake dylib is a text file: header lines for otool, then
 # "SECTION:" and the contents of its __TEXT,__chiavdf_gmp section.
-# It also covers scripts/build-macos-gmp.sh with mocked uname, sysctl and shasum.
+# It also covers scripts/build-fat-gmp.sh with mocked uname, m4 and shasum.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK="$ROOT_DIR/scripts/check-macos-gmp-build.sh"
-BUILD="$ROOT_DIR/scripts/build-macos-gmp.sh"
+BUILD="$ROOT_DIR/scripts/build-fat-gmp.sh"
 
 # shellcheck source=../scripts/gmp-source.sh disable=SC1091
 source "$ROOT_DIR/scripts/gmp-source.sh"
@@ -176,7 +176,7 @@ write_dylib "$WORK/elsewhere/chiavdf-macos/lib/libgmpxx.4.dylib"
 make_zip elsewhere
 expect_fail "libraries outside libexec/chiavdf" "found 0 and 0" bash "$CHECK" "$WORK/elsewhere.zip"
 
-# Mocks for scripts/build-macos-gmp.sh, which only runs on macOS arm64.
+# Mocks that make scripts/build-fat-gmp.sh take its macOS arm64 path.
 mkdir -p "$WORK/mocks-build"
 cat > "$WORK/mocks-build/uname" <<EOF
 #!/bin/bash
@@ -186,16 +186,16 @@ case "\$1" in
   *) exec "$REAL_UNAME" "\$@" ;;
 esac
 EOF
-cat > "$WORK/mocks-build/sysctl" <<'EOF'
+cat > "$WORK/mocks-build/m4" <<'EOF'
 #!/bin/bash
-echo 1
+exit 1
 EOF
 cat > "$WORK/mocks-build/shasum" <<'EOF'
 #!/bin/bash
 echo mock-shasum-called >&2
 exit 1
 EOF
-chmod +x "$WORK/mocks-build/uname" "$WORK/mocks-build/sysctl" "$WORK/mocks-build/shasum"
+chmod +x "$WORK/mocks-build/uname" "$WORK/mocks-build/m4" "$WORK/mocks-build/shasum"
 BUILD_PATH="$WORK/mocks-build:$PATH"
 
 # GMP_TARBALL is already the build dir's own copy: skip the cp, still hash.

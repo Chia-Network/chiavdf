@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build the GMP that chiavdf's binaries link on every platform except macOS
-# arm64, which has scripts/build-macos-gmp.sh. The release is pinned in
+# Build the GMP that chiavdf's binaries link. The release is pinned in
 # scripts/gmp-source.sh.
 #
 # x86_64 builds select their assembly routines from the CPU they run on
@@ -14,6 +13,10 @@
 # tests.
 # macOS Intel, shared and static: the wheels and the timelord bundle the dylib,
 # the Rust crate links the archive.
+# macOS arm64, shared: the release bundle. Its dylibs carry a
+# __TEXT,__chiavdf_gmp section with the lines of the build info file.
+# install_name_tool and codesign keep it, so scripts/check-macos-gmp-build.sh can
+# confirm which GMP a bundle ships.
 #
 # GMP_TARBALL and GMP_BUILD_DIR work as described in scripts/gmp-source.sh.
 set -euo pipefail
@@ -35,7 +38,8 @@ m4_path=$(command -v m4 || true)
 # GMP 6.3.0 does not configure with C23, which GCC 15 and later default to.
 cflags="-O3 -std=gnu17"
 cxxflags="-O3 -std=gnu++17"
-library_args=(--disable-shared --enable-static --with-pic)
+library_args=(--disable-shared --enable-static)
+library_suffix=a
 
 # On x86_64, --build names a baseline CPU. Otherwise configure defines
 # HAVE_HOST_CPU_<build machine>, and longlong.h then uses instructions such as
@@ -62,12 +66,21 @@ case "$(uname -s)-$(uname -m)" in
     # Names no CPU, so that configure does not pick routines for the build machine.
     platform_args=(--build=aarch64-unknown-linux-gnu)
     ;;
-  Darwin-x86_64)
+  Darwin-x86_64 | Darwin-arm64)
     compiler=clang
-    platform_args=("--build=x86_64-apple-darwin$(uname -r | cut -d. -f1)" CC=clang CXX=clang++)
-    cflags="$GMP_CFLAGS -std=gnu17"
-    library_args=(--enable-shared --enable-static --with-pic)
+    cflags=$GMP_CFLAGS
+    cxxflags=$GMP_CXXFLAGS
     export MACOSX_DEPLOYMENT_TARGET="$GMP_DEPLOYMENT_TARGET"
+    if [ "$(uname -m)" = arm64 ]; then
+      fat=0
+      build_cpu=aarch64
+      library_args=(--enable-shared --disable-static)
+      library_suffix=dylib
+    else
+      build_cpu=x86_64
+      library_args=(--enable-shared --enable-static)
+    fi
+    platform_args=("--build=$build_cpu-apple-darwin$(uname -r | cut -d. -f1)" CC=clang CXX=clang++)
     ;;
   *)
     echo "Unsupported platform: $(uname -s) $(uname -m)" >&2
@@ -89,18 +102,36 @@ if [ "$fat" = 1 ]; then
   library_args+=(--enable-fat)
 fi
 
+build_info="$build_dir/chiavdf-gmp-build-info.txt"
+{
+  printf 'gmp %s sha256 %s\n' "$GMP_VERSION" "$GMP_SHA256"
+  printf 'fat=%s\nCFLAGS=%s\nCXXFLAGS=%s\n' "$fat" "$cflags" "$cxxflags"
+  if [ -n "${MACOSX_DEPLOYMENT_TARGET:-}" ]; then
+    printf 'MACOSX_DEPLOYMENT_TARGET=%s\n' "$MACOSX_DEPLOYMENT_TARGET"
+  fi
+  printf 'compiler=%s\n' "$("$compiler" --version | head -n 1)"
+  # The MSYS2 packages behind libgmp.a and the runtime archives next to it.
+  if [ -n "${MINGW_PREFIX:-}" ]; then
+    pacman -Q | grep '^mingw-w64-'
+  fi
+} > "$build_info"
+if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then
+  platform_args+=("LDFLAGS=-Wl,-sectcreate,__TEXT,__chiavdf_gmp,$build_info")
+fi
+
 M4="$m4_path" ./configure \
   "${platform_args[@]}" \
   CFLAGS="$cflags" \
   CXXFLAGS="$cxxflags" \
   --prefix="$prefix" \
   --enable-cxx \
+  --with-pic \
   "${library_args[@]}"
 make -j"$jobs"
 make -j"$jobs" check
 make install
 
-for file in lib/libgmp.a lib/libgmpxx.a include/gmp.h include/gmpxx.h; do
+for file in "lib/libgmp.$library_suffix" "lib/libgmpxx.$library_suffix" include/gmp.h include/gmpxx.h; do
   test -s "$prefix/$file"
 done
 if [ "$fat" = 1 ]; then
@@ -116,14 +147,6 @@ if [ -n "${MINGW_PREFIX:-}" ]; then
 fi
 
 mkdir -p "$prefix/share"
-{
-  printf 'gmp %s sha256 %s\n' "$GMP_VERSION" "$GMP_SHA256"
-  printf 'fat=%s\nCFLAGS=%s\n' "$fat" "$cflags"
-  printf 'compiler=%s\n' "$("$compiler" --version | head -n 1)"
-  # The MSYS2 packages behind libgmp.a and the runtime archives next to it.
-  if [ -n "${MINGW_PREFIX:-}" ]; then
-    pacman -Q | grep '^mingw-w64-'
-  fi
-} > "$prefix/share/chiavdf-gmp-build-info.txt"
+cp "$build_info" "$prefix/share/"
 cat "$prefix/share/chiavdf-gmp-build-info.txt"
 echo "Built GMP $GMP_VERSION at $prefix"

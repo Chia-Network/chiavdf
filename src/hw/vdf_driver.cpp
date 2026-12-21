@@ -133,6 +133,7 @@ size_t VdfDriver::read_bytes(size_t size, size_t offset, uint8_t *buf,
   // Unpack and reduce
   mpz_set_ui(val, 0);
   uint32_t coeff_mask = (1UL << REDUNDANT_BITS) - 1;
+  // unsigned, not size_t: the shift counts are 32 bits on Windows
   for (unsigned i = 0; i < num_coeffs && mpz_sgn(tmp) != 0; i++) {
     uint32_t coeff = mpz_get_ui(tmp) & coeff_mask;
     if (SIGNED && coeff >> (REDUNDANT_BITS - 1)) {

@@ -40,7 +40,6 @@ struct alignas(64) ClassGroupContext {
   mpz_t a;
   mpz_t b;
   mpz_t c;
-  mpz_t mu;
 
   mpz_t m;
   mpz_t r;
@@ -61,7 +60,6 @@ struct alignas(64) ClassGroupContext {
     mpz_init2(a, numBits);
     mpz_init2(b, numBits);
     mpz_init2(c, numBits);
-    mpz_init2(mu, numBits);
     mpz_init2(m, numBits);
     mpz_init2(r, numBits);
     mpz_init2(s, numBits);
@@ -77,7 +75,7 @@ struct alignas(64) ClassGroupContext {
   }
 
   ~ClassGroupContext() {
-    mpz_clears(a, b, c, mu, m, r, s, faa, fab, fac, fba, fbb, fbc, fca, fcb,
+    mpz_clears(a, b, c, m, r, s, faa, fab, fac, fba, fbb, fbc, fca, fcb,
                fcc, NULL);
   }
 };

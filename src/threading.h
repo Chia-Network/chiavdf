@@ -375,17 +375,6 @@ template<int d_expected_size, int d_padded_size> struct alignas(64) mpz {
         mpz_addmul_ui(*this, a, chiavdf::checked_gmp_scalar<chiavdf::gmp_unsigned_scalar>(b));
     }
 
-    //*this-=a*b
-    void set_sub_mul(const mpz_struct* a, const mpz_struct* b) {
-        todo
-        mpz_submul(*this, a, b);
-    }
-
-    template<class T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
-    void set_sub_mul(const mpz_struct* a, T b) {
-        mpz_submul_ui(*this, a, chiavdf::checked_gmp_scalar<chiavdf::gmp_unsigned_scalar>(b));
-    }
-
     void negate() {
         mpz_neg(*this, *this);
     }
@@ -709,30 +698,14 @@ struct alignas(64) gcd_uv_entry {
     uint64 unused_1;
 
     template<class mpz_type> void matrix_multiply(const mpz_type& in_a, const mpz_type& in_b, mpz_type& out_a, mpz_type& out_b) const {
-        if constexpr (std::numeric_limits<uint64>::digits > std::numeric_limits<chiavdf::gmp_unsigned_scalar>::digits) {
-            // GMP's scalar parameters are too narrow for these words on Windows. Pass
-            // them as read-only one-limb integers, which mpz_mul and mpz_submul
-            // hand to the same single-limb routines as the scalar functions.
-            static_assert(sizeof(mp_limb_t)==sizeof(uint64), "");
-            const mp_limb_t limbs[4]={
-                (parity==0)? u_0 : v_0, (parity==0)? v_0 : u_0,
-                (parity==0)? v_1 : u_1, (parity==0)? u_1 : v_1
-            };
-            const mpz_t a_mul=MPZ_ROINIT_N(const_cast<mp_limb_t*>(&limbs[0]), limbs[0]!=0);
-            const mpz_t a_sub=MPZ_ROINIT_N(const_cast<mp_limb_t*>(&limbs[1]), limbs[1]!=0);
-            const mpz_t b_mul=MPZ_ROINIT_N(const_cast<mp_limb_t*>(&limbs[2]), limbs[2]!=0);
-            const mpz_t b_sub=MPZ_ROINIT_N(const_cast<mp_limb_t*>(&limbs[3]), limbs[3]!=0);
-            mpz_mul(out_a, (parity==0)? in_a : in_b, a_mul);
-            mpz_submul(out_a, (parity==0)? in_b : in_a, a_sub);
-            mpz_mul(out_b, (parity==0)? in_b : in_a, b_mul);
-            mpz_submul(out_b, (parity==0)? in_a : in_b, b_sub);
-        } else {
-            out_a.set_mul((parity==0)? in_a : in_b, (parity==0)? u_0 : v_0);
-            out_a.set_sub_mul((parity==0)? in_b : in_a, (parity==0)? v_0 : u_0);
+        const mpz_type& a=(parity==0)? in_a : in_b;
+        const mpz_type& b=(parity==0)? in_b : in_a;
 
-            out_b.set_mul((parity==0)? in_b : in_a, (parity==0)? v_1 : u_1);
-            out_b.set_sub_mul((parity==0)? in_a : in_b, (parity==0)? u_1 : v_1);
-        }
+        chiavdf::gmp_mul_word(out_a, a, (parity==0)? u_0 : v_0);
+        chiavdf::gmp_submul_word(out_a, b, (parity==0)? v_0 : u_0);
+
+        chiavdf::gmp_mul_word(out_b, b, (parity==0)? v_1 : u_1);
+        chiavdf::gmp_submul_word(out_b, a, (parity==0)? u_1 : v_1);
     }
 };
 static_assert(sizeof(gcd_uv_entry)==64, "");

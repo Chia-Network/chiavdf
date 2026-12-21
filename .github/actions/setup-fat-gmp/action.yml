@@ -25,7 +25,7 @@ runs:
       uses: actions/cache@v6.1.0
       with:
         path: ${{ steps.prefix.outputs.prefix }}
-        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
 
     - name: Set up MSYS2
       if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
@@ -60,8 +60,8 @@ runs:
         fi
         scripts/build-fat-gmp.sh "$PREFIX"
 
-    # The Windows runners have no nm outside MSYS2; the build checked it there.
-    - name: Check that GMP selects its routines by CPU
+    # The Windows runners have no nm or objdump outside MSYS2; the build checked it there.
+    - name: Check that GMP selects its routines by CPU and runs on older CPUs
       if: runner.os != 'Windows'
       shell: bash
       env:

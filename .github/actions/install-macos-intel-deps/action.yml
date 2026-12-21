@@ -1,5 +1,5 @@
 name: Install macOS Intel dependencies
-description: Install pinned precompiled Boost, a GMP that selects its routines by CPU, and Kitware CMake on x86_64 macOS runners. The GMP dylibs have absolute /opt/macos-x86_64-deps install names, so that fixed prefix is required.
+description: Install pinned precompiled GMP/Boost and Kitware CMake on x86_64 macOS runners. GMP was built with scripts/build-fat-gmp.sh, so it selects its routines by CPU. The GMP dylibs have absolute /opt/macos-x86_64-deps install names, so that fixed prefix is required.
 
 runs:
   using: composite
@@ -13,7 +13,7 @@ runs:
         PREFIX: /opt/macos-x86_64-deps
         DEPS_BASE_URL: https://download.chia.net/macos-intel-deps
         # SHA-256 of the downloaded macOS Intel dependencies zip.
-        DEPS_SHA256: d125a9555cfd0ec0795c49a602710d2db5c589a563b1fed5b9b5ccb9b80f255e
+        DEPS_SHA256: f9c91c003ea5230c3fc5957fdb96a5b606b8a672f28cc81406b0f28a68ed394e
         # SHA-256 of the downloaded Kitware CMake tarball.
         CMAKE_SHA256: e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d
       run: |
@@ -23,8 +23,8 @@ runs:
           exit 1
         fi
 
-        deps_zip="macos-intel-deps-combined-gmp-${GMP_VERSION}-boost-${BOOST_VERSION}.zip"
-        deps_tarball="gmp-${GMP_VERSION}-boost-${BOOST_VERSION}-macos-x86_64-deps.tar.gz"
+        deps_zip="macos-intel-deps-combined-gmp-${GMP_VERSION}-fat-boost-${BOOST_VERSION}.zip"
+        deps_tarball="gmp-${GMP_VERSION}-fat-boost-${BOOST_VERSION}-macos-x86_64-deps.tar.gz"
         deps_url="${DEPS_BASE_URL}/${deps_zip}"
         cmake_tarball="cmake-${CMAKE_VERSION}-macos-universal.tar.gz"
         cmake_url="https://cmake.org/files/v${CMAKE_VERSION%.*}/${cmake_tarball}"
@@ -41,10 +41,6 @@ runs:
         sudo rm -rf "$PREFIX"
         sudo mkdir -p "$PREFIX"
         sudo tar -xzf "$work/$deps_tarball" -C "$PREFIX"
-        # The prebuilt GMP only has baseline x86-64 routines. The steps below
-        # put a CPU-selecting build in its place.
-        sudo rm -f "$PREFIX"/lib/libgmp* "$PREFIX"/include/gmp*.h
-        sudo chown -R "$(id -un)" "$PREFIX"
 
         curl --fail --silent --show-error --location --retry 3 "$cmake_url" -o "$work/$cmake_tarball"
         echo "$CMAKE_SHA256  $work/$cmake_tarball" | shasum -a 256 -c -
@@ -69,21 +65,3 @@ runs:
           echo "GMP_PREFIX=$PREFIX"
           echo "CHIAVDF_GMP_PREFIX=$PREFIX"
         } >> "$GITHUB_ENV"
-
-    - name: Cache GMP
-      id: cache-gmp
-      uses: actions/cache@v6.1.0
-      with:
-        path: |
-          /opt/macos-x86_64-deps/lib/libgmp*
-          /opt/macos-x86_64-deps/include/gmp*.h
-        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('scripts/build-fat-gmp.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
-
-    - name: Build GMP
-      if: steps.cache-gmp.outputs.cache-hit != 'true'
-      shell: bash
-      run: scripts/build-fat-gmp.sh /opt/macos-x86_64-deps
-
-    - name: Check that GMP selects routines by CPU
-      shell: bash
-      run: nm /opt/macos-x86_64-deps/lib/libgmp.10.dylib | grep __gmpn_cpuvec_init

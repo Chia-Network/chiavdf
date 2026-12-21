@@ -8,8 +8,9 @@
 # copied next to libgmp.a.
 # Linux, static: linked into the timelord. The wheels build their own copy in
 # pyproject.toml, because auditwheel bundles a shared libgmp.
-# macOS Intel, shared and static: replaces the baseline-only GMP in the prebuilt
-# dependencies (.github/actions/install-macos-intel-deps).
+# macOS Intel, shared and static: built once with PREFIX=/opt/macos-x86_64-deps
+# for the prebuilt package that .github/actions/install-macos-intel-deps
+# downloads.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then

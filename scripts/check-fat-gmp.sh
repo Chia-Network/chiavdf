@@ -34,13 +34,14 @@ done
 # BMI, ADX and LZCNT instructions may be only in the assembly routines that GMP
 # selects by CPU, whose objects are named after that CPU. In any other object
 # they crash older CPUs, or give wrong results (lzcnt). That happens when
-# configure takes the build machine for the target: see --build in
-# scripts/build-fat-gmp.sh. tzcnt is not listed: GMP uses it on purpose where
-# older CPUs, which run it as bsf, get the same result.
+# configure takes the build machine for the target, or when the compiler targets
+# newer CPUs by default: see --build and -march in scripts/build-fat-gmp.sh.
+# tzcnt is not listed: GMP uses it on purpose where older CPUs, which run it as
+# bsf, get the same result.
 #
 # Finding none in the selected routines means that this check cannot read the
 # disassembly, so that fails too.
-objdump -d "$archive" | awk '
+objdump -d "$archive" "$1/lib/libgmpxx.a" | awk '
   /file format/ {
     object = $0
     sub(/:[ \t]*file format.*/, "", object)

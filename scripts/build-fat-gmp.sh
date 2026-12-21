@@ -50,6 +50,10 @@ case "$(uname -s)-$(uname -m)" in
     ;;
   Linux-x86_64)
     platform_args=(--build=x86_64-pc-linux-gnu)
+    # Some distributions' GCC targets newer CPUs by default, such as Ubuntu's
+    # amd64v3 variant, which GitHub's ubuntu-26.04 runners use.
+    cflags="$cflags -march=x86-64"
+    cxxflags="$cxxflags -march=x86-64"
     ;;
   Linux-aarch64)
     fat=0

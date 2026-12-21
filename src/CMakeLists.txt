@@ -73,9 +73,10 @@ if(WIN32)
 
   # Every Windows build links the static MinGW GMP from
   # scripts/build-fat-gmp.sh, which picks its routines from the CPU at run time.
-  if(NOT CHIAVDF_GMP_PREFIX AND DEFINED ENV{CHIAVDF_GMP_PREFIX})
-    file(TO_CMAKE_PATH "$ENV{CHIAVDF_GMP_PREFIX}" CHIAVDF_GMP_PREFIX)
+  if(NOT CHIAVDF_GMP_PREFIX)
+    set(CHIAVDF_GMP_PREFIX "$ENV{CHIAVDF_GMP_PREFIX}")
   endif()
+  file(TO_CMAKE_PATH "${CHIAVDF_GMP_PREFIX}" CHIAVDF_GMP_PREFIX)
   if(NOT CHIAVDF_GMP_PREFIX)
     message(FATAL_ERROR
       "Set CHIAVDF_GMP_PREFIX to a GMP built with scripts/build-fat-gmp.sh")
@@ -86,14 +87,16 @@ if(WIN32)
     message(FATAL_ERROR "GMP not found under CHIAVDF_GMP_PREFIX=${CHIAVDF_GMP_PREFIX}")
   endif()
   # The MinGW-built archive needs MinGW's runtime when clang-cl links it.
-  set(CHIAVDF_MINGW_LIBMINGWEX "${CHIAVDF_GMP_PREFIX}/lib/libmingwex.a" CACHE FILEPATH "MinGW libmingwex archive")
-  set(CHIAVDF_MINGW_LIBGCC "${CHIAVDF_GMP_PREFIX}/lib/libgcc.a" CACHE FILEPATH "MinGW libgcc archive")
-  foreach(runtime_archive "${CHIAVDF_MINGW_LIBMINGWEX}" "${CHIAVDF_MINGW_LIBGCC}")
-    if(NOT EXISTS "${runtime_archive}")
-      message(FATAL_ERROR "MinGW runtime archive not found: ${runtime_archive}")
+  set(GMP_LIBRARIES
+    "${GMP_LIBRARY}"
+    "${CHIAVDF_GMP_PREFIX}/lib/libmingwex.a"
+    "${CHIAVDF_GMP_PREFIX}/lib/libgcc.a"
+  )
+  foreach(archive ${GMP_LIBRARIES})
+    if(NOT EXISTS "${archive}")
+      message(FATAL_ERROR "Static GMP archive not found: ${archive}")
     endif()
   endforeach()
-  set(GMP_LIBRARIES "${GMP_LIBRARY}" "${CHIAVDF_MINGW_LIBMINGWEX}" "${CHIAVDF_MINGW_LIBGCC}")
   # Nothing uses gmpxx's iostream operators, the only part that is not inline.
   set(GMPXX_LIBRARIES "")
   include_directories(${CMAKE_CURRENT_SOURCE_DIR} ${GMP_INCLUDES})
@@ -237,6 +240,11 @@ if(BUILD_PYTHON)
   target_link_libraries(_chiavdf PRIVATE ${GMP_LIBRARIES} ${GMPXX_LIBRARIES})
   if(UNIX)
     target_link_libraries(_chiavdf PRIVATE -pthread)
+  endif()
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Linux wheels contain a static GMP. Keep its symbols private, so that a
+    # process that also loads another GMP does not mix the two.
+    target_link_options(_chiavdf PRIVATE "LINKER:--exclude-libs,ALL")
   endif()
   if (WIN32)
     # workaround for constexpr mutex constructor change in MSVC 2022

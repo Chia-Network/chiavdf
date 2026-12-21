@@ -5,12 +5,13 @@
 #
 # x86_64 builds select their assembly routines from the CPU they run on
 # (--enable-fat plus scripts/gmp-6.3.0-fat-isa.patch). GMP has no such build for
-# ARM64, so there GMP's configure picks the routines.
+# ARM64, so there it has only the generic ones.
 #
 # Windows (MSYS2 UCRT64 shell), static: the wheels, the timelord, the C
 # libraries and the Rust crate. The MinGW runtime archives that libgmp.a needs
 # are copied next to it.
-# Linux, static: the wheels and the x86_64 timelord.
+# Linux, static: the wheels, the timelord, the C libraries and the Rust crate's
+# tests.
 # macOS Intel, shared and static: the wheels and the timelord bundle the dylib,
 # the Rust crate links the archive.
 #
@@ -59,7 +60,8 @@ case "$(uname -s)-$(uname -m)" in
     fat=0
     cflags=
     cxxflags=
-    platform_args=()
+    # Names no CPU, so that configure does not pick routines for the build machine.
+    platform_args=(--build=aarch64-unknown-linux-gnu)
     ;;
   Darwin-x86_64)
     compiler=clang

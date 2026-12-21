@@ -109,9 +109,9 @@ jobs:
       if: matrix.os.matrix == 'macos' && matrix.arch.matrix == 'intel'
       uses: ./.github/actions/install-macos-intel-deps
 
-    - name: Set up GMP on Windows
+    - name: Set up GMP on Windows and Linux
       id: gmp
-      if: matrix.os.matrix == 'windows'
+      if: matrix.os.matrix != 'macos'
       uses: ./.github/actions/setup-fat-gmp
 
     - name: Install LLVM 22 and Ninja on Windows
@@ -138,6 +138,10 @@ jobs:
       working-directory: src
       env:
         BUILD_VDF_CLIENT: "N"
+        # The Ubuntu Intel runner's GCC targets Haswell-class CPUs by default,
+        # because its image is Ubuntu's amd64v3 variant.
+        CFLAGS: ${{ matrix.os.matrix == 'ubuntu' && matrix.arch.matrix == 'intel' && '-march=x86-64' || '' }}
+        CXXFLAGS: ${{ matrix.os.matrix == 'ubuntu' && matrix.arch.matrix == 'intel' && '-march=x86-64' || '' }}
       run: |
         cmake . -DBUILD_CHIAVDFC=ON -DBUILD_PYTHON=OFF
         cmake --build .
@@ -160,10 +164,13 @@ jobs:
         cp src/c_bindings/c_wrapper.h ${DIST_DIR}/
         find src/lib/static -type f -exec cp {} ${DIST_DIR}/static/ \;
         find src/lib/shared -type f -exec cp {} ${DIST_DIR}/shared/ \;
-        # chiavdfc.dll contains GMP; a program linking the static chiavdfc.lib
-        # needs the same archives. Ship their license texts with them.
-        if [ "$RUNNER_OS" = Windows ]; then
-          cp "$GMP_PREFIX/lib/libgmp.a" "$GMP_PREFIX/lib/libmingwex.a" "$GMP_PREFIX/lib/libgcc.a" "${DIST_DIR}/static/"
+        # On Windows and Linux the shared library contains GMP; a program linking
+        # the static one needs the same archives. Ship their license texts too.
+        if [ -n "$GMP_PREFIX" ]; then
+          cp "$GMP_PREFIX/lib/libgmp.a" "${DIST_DIR}/static/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$GMP_PREFIX/lib/libmingwex.a" "$GMP_PREFIX/lib/libgcc.a" "${DIST_DIR}/static/"
+          fi
           cp -r "$GMP_PREFIX/share/licenses" "${DIST_DIR}/licenses"
         fi
 

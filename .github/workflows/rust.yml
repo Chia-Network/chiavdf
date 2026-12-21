@@ -69,6 +69,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
 
+      - name: Set up GMP
+        uses: ./.github/actions/setup-fat-gmp
+
       - name: Cache cargo registry + build artifacts
         uses: actions/cache@v6.1.0
         with:
@@ -204,9 +207,9 @@ jobs:
           # Keep the SDK and CRT toolset consistent with the client build.
           toolset: '14.44'
 
-      - name: Set up GMP on Windows
+      - name: Set up GMP on Windows and Linux
         id: gmp
-        if: matrix.os.name == 'Windows'
+        if: matrix.os.name != 'macOS'
         uses: ./.github/actions/setup-fat-gmp
 
       - name: Install libclang-dev on Linux
@@ -266,6 +269,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # This job links the system GMP, as a user of the published crate does.
       - name: Build Rust crate
         run: cargo build --release -p chiavdf
 

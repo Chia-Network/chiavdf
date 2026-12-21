@@ -1,7 +1,14 @@
-name: Set up the CPU-selecting GMP
+name: Set up GMP
 description: >-
-  Build (or restore from the cache) the x86_64 GMP from scripts/build-fat-gmp.sh
-  on Windows, Linux and macOS Intel, and export CHIAVDF_GMP_PREFIX.
+  Build (or restore from the cache) the GMP from scripts/build-fat-gmp.sh on
+  Windows, Linux and macOS Intel, and export CHIAVDF_GMP_PREFIX.
+
+inputs:
+  container:
+    description: >-
+      Name of a container that builds GMP into the prefix itself, later in the
+      job. This action then only restores and saves the cache for it.
+    default: ""
 
 outputs:
   prefix:
@@ -20,12 +27,14 @@ runs:
         if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
         echo "prefix=$temp/chiavdf-gmp" >> "$GITHUB_OUTPUT"
 
+    # The key covers check-fat-gmp.sh, which the build runs, so a cached copy has
+    # passed the current checks.
     - name: Cache GMP
       id: cache
       uses: actions/cache@v6.1.0
       with:
         path: ${{ steps.prefix.outputs.prefix }}
-        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
 
     - name: Set up MSYS2
       if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
@@ -49,7 +58,7 @@ runs:
       run: bash scripts/build-fat-gmp.sh "$PREFIX"
 
     - name: Build GMP (Linux and macOS)
-      if: runner.os != 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      if: runner.os != 'Windows' && inputs.container == '' && steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         PREFIX: ${{ steps.prefix.outputs.prefix }}
@@ -59,14 +68,6 @@ runs:
           sudo apt-get install -y build-essential lzip m4
         fi
         scripts/build-fat-gmp.sh "$PREFIX"
-
-    # The Windows runners have no nm or objdump outside MSYS2; the build checked it there.
-    - name: Check that GMP selects its routines by CPU and runs on older CPUs
-      if: runner.os != 'Windows'
-      shell: bash
-      env:
-        PREFIX: ${{ steps.prefix.outputs.prefix }}
-      run: scripts/check-fat-gmp.sh "$PREFIX"
 
     - name: Export the GMP prefix
       shell: bash

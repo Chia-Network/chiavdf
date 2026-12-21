@@ -12,14 +12,28 @@ test-command = "mv {project}/chiavdf {project}/DO_NOT_IMPORT && pytest -v {proje
 skip = "cp31?t-* *-manylinux_i686 *-win32 *-musllinux_*"
 
 [tool.cibuildwheel.linux]
-environment = "BUILD_VDF_CLIENT=N"
+environment = "BUILD_VDF_CLIENT=N CHIAVDF_GMP_PREFIX=/opt/chiavdf-gmp"
+# A directory on the host that CI caches. cibuildwheel mounts the host at /host.
+environment-pass = ["CHIAVDF_GMP_CACHE"]
 build-verbosity = 0
 before-all = """
-yum -y install epel-release \
-&& yum -y install boost-devel lzip m4 \
-&& {project}/scripts/build-fat-gmp.sh /usr/local \
-&& cmake --version \
-&& uname -a \
+set -eu
+yum -y install epel-release
+yum -y install boost-devel lzip m4
+if [ -z "${CHIAVDF_GMP_CACHE:-}" ]; then
+  {project}/scripts/build-fat-gmp.sh "$CHIAVDF_GMP_PREFIX"
+else
+  cache="/host$CHIAVDF_GMP_CACHE"
+  if [ -e "$cache/share/chiavdf-gmp-build-info.txt" ]; then
+    echo "Using the cached GMP"
+  else
+    {project}/scripts/build-fat-gmp.sh "$cache"
+  fi
+  cp -r "$cache" "$CHIAVDF_GMP_PREFIX"
+fi
+cat "$CHIAVDF_GMP_PREFIX/share/chiavdf-gmp-build-info.txt"
+cmake --version
+uname -a
 """
 before-build = "python -m pip install --upgrade pip"
 

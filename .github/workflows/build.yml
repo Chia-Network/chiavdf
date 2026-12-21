@@ -115,9 +115,18 @@ jobs:
       run: |
         pip install pipx
 
+    # The manylinux container builds GMP, with the compiler that builds the wheel.
+    - name: Cache the manylinux GMP
+      if: matrix.os.matrix == 'ubuntu'
+      id: linux-gmp
+      uses: ./.github/actions/setup-fat-gmp
+      with:
+        container: ${{ matrix.python.manylinux }}-${{ matrix.python.cibuildwheel }}
+
     - name: Build and test (Linux)
       if: matrix.os.matrix == 'ubuntu'
       env:
+        CHIAVDF_GMP_CACHE: ${{ steps.linux-gmp.outputs.prefix }}
         PIPX_HOME: ${{ runner.temp }}/pipx
         CIBW_BUILD: ${{ matrix.python.cibw-build }}
         CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.python.manylinux }}

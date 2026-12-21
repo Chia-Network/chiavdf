@@ -54,13 +54,11 @@ fn main() {
             bundled_prefix.is_dir().then_some(bundled_prefix)
         });
 
-    if target_os == "windows" && target_env == "msvc" {
-        if let Some(prefix) = &gmp_prefix {
-            config.define(
-                "CHIAVDF_GMP_PREFIX",
-                prefix.to_str().expect("GMP prefix is not UTF-8"),
-            );
-        }
+    if let Some(prefix) = &gmp_prefix {
+        config.define(
+            "CHIAVDF_GMP_PREFIX",
+            prefix.to_str().expect("GMP prefix is not UTF-8"),
+        );
     }
 
     if target_os == "windows" && target_env == "msvc" {
@@ -116,6 +114,12 @@ fn main() {
             None => PathBuf::from("/usr/local/lib"),
         };
         println!("cargo:rustc-link-search=native={}", lib_dir.display());
+    } else if let Some(prefix) = &gmp_prefix {
+        println!("cargo:rustc-link-lib=static=gmp");
+        println!(
+            "cargo:rustc-link-search=native={}",
+            prefix.join("lib").display()
+        );
     } else {
         println!("cargo:rustc-link-lib=gmp");
     }

@@ -239,6 +239,13 @@ jobs:
           else
             make ${{ matrix.config }} GMP_PREFIX="$CHIAVDF_GMP_PREFIX" -f Makefile.vdf-client vdf_client vdf_bench 1weso_test 2weso_test prover_test hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
           fi
+          # That image's startup files also mark each program as needing
+          # x86-64-v3, so glibc would refuse to start it on an older CPU.
+          if [ "$(uname -m)" = x86_64 ]; then
+            for binary in vdf_client vdf_bench 1weso_test 2weso_test prover_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client; do
+              objcopy --remove-section=.note.gnu.property "$binary"
+            done
+          fi
 
       - name: Build on macOS
         if: startsWith(matrix.os, 'macos')

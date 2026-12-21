@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # the variables are used by the scripts that source this file
-# The one GMP release that chiavdf builds from source. Sourced by
+# The one GMP release that chiavdf builds from source, its macOS flags, and the
+# function that downloads and unpacks it. Sourced by
 # scripts/build-fat-gmp.sh (Windows, Linux and macOS Intel),
 # scripts/build-macos-gmp.sh (macOS arm64) and scripts/check-macos-gmp-build.sh.
 
@@ -34,7 +35,8 @@ gmp_release_identity() {
   printf 'MACOSX_DEPLOYMENT_TARGET=%s\n' "$GMP_DEPLOYMENT_TARGET"
 }
 
-# Unpack the pinned source, and set build_dir and src_dir. Environment:
+# Unpack the pinned source, and set build_dir and src_dir. This sets an EXIT trap
+# in the script that calls it. Environment:
 #   GMP_TARBALL     use this local tarball instead of downloading (hash still checked)
 #   GMP_BUILD_DIR   build directory, kept afterwards (default: a temporary
 #                   directory, removed when the script exits)

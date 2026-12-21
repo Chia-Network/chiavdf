@@ -303,7 +303,8 @@ PY
 prepare_verify_tree() {
   new_workspace
   BUNDLE="$WORK/chiavdf-test"
-  mkdir -p "$BUNDLE/bin" "$BUNDLE/libexec/chiavdf"
+  mkdir -p "$BUNDLE/bin" "$BUNDLE/libexec/chiavdf/licenses/gmp"
+  touch "$BUNDLE/libexec/chiavdf/licenses/LICENSE" "$BUNDLE/libexec/chiavdf/licenses/gmp/COPYING.LESSERv3"
   for tool in "${MACOS_BUNDLE_TOOLS[@]}"; do
     cat > "$BUNDLE/bin/$tool" <<EOF
 #!/bin/bash

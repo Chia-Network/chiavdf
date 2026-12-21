@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the GMP that ships in the macOS arm64 release bundle, as defined in
-# scripts/gmp-pin.sh (version, tarball hash and flags). The DIV2
+# scripts/gmp-source.sh (version, tarball hash and flags). The DIV2
 # method is a compile-time choice, so the release builds GMP from the pinned
 # upstream tarball.
 #
@@ -9,8 +9,8 @@
 # scripts/check-macos-gmp-build.sh can confirm which GMP a bundle ships.
 set -euo pipefail
 
-# shellcheck source=scripts/gmp-pin.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gmp-pin.sh"
+# shellcheck source=scripts/gmp-source.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gmp-source.sh"
 
 usage() {
   cat >&2 <<'EOF'

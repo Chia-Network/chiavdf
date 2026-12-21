@@ -69,5 +69,4 @@ runs:
           echo "CMAKE_PREFIX_PATH=$GMP_PREFIX:$PREFIX"
           echo "CPATH=$GMP_PREFIX/include:$PREFIX/include${CPATH:+:$CPATH}"
           echo "LIBRARY_PATH=$GMP_PREFIX/lib:$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-          echo "GMP_PREFIX=$GMP_PREFIX"
         } >> "$GITHUB_ENV"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the GMP that chiavdf's binaries link on every platform except macOS
 # arm64, which has scripts/build-macos-gmp.sh. The release is pinned in
-# scripts/gmp-pin.sh.
+# scripts/gmp-source.sh.
 #
 # x86_64 builds select their assembly routines from the CPU they run on
 # (--enable-fat plus scripts/gmp-6.3.0-fat-isa.patch). GMP has no such build for
@@ -15,7 +15,7 @@
 # macOS Intel, shared and static: the wheels and the timelord bundle the dylib,
 # the Rust crate links the archive.
 #
-# GMP_TARBALL and GMP_BUILD_DIR work as described in scripts/gmp-pin.sh.
+# GMP_TARBALL and GMP_BUILD_DIR work as described in scripts/gmp-source.sh.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -24,14 +24,15 @@ if [ "$#" -ne 1 ]; then
 fi
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# shellcheck source=scripts/gmp-pin.sh
-source "$script_dir/gmp-pin.sh"
+# shellcheck source=scripts/gmp-source.sh
+source "$script_dir/gmp-source.sh"
 patch_file="$script_dir/gmp-6.3.0-fat-isa.patch"
 
 prefix=$1
 fat=1
 compiler=gcc
 m4_path=$(command -v m4 || true)
+# GMP 6.3.0 does not configure with C23, which GCC 15 and later default to.
 cflags="-O3 -std=gnu17"
 cxxflags="-O3 -std=gnu++17"
 library_args=(--disable-shared --enable-static --with-pic)
@@ -58,8 +59,6 @@ case "$(uname -s)-$(uname -m)" in
     ;;
   Linux-aarch64)
     fat=0
-    cflags=
-    cxxflags=
     # Names no CPU, so that configure does not pick routines for the build machine.
     platform_args=(--build=aarch64-unknown-linux-gnu)
     ;;
@@ -89,13 +88,11 @@ if [ "$fat" = 1 ]; then
   patch -p1 < "$patch_file"
   library_args+=(--enable-fat)
 fi
-# Without these, configure picks its own flags (ARM64).
-if [ -n "$cflags" ]; then
-  platform_args+=("CFLAGS=$cflags" "CXXFLAGS=$cxxflags")
-fi
 
 M4="$m4_path" ./configure \
-  ${platform_args[@]+"${platform_args[@]}"} \
+  "${platform_args[@]}" \
+  CFLAGS="$cflags" \
+  CXXFLAGS="$cxxflags" \
   --prefix="$prefix" \
   --enable-cxx \
   "${library_args[@]}"
@@ -110,25 +107,23 @@ if [ "$fat" = 1 ]; then
   "$script_dir/check-fat-gmp.sh" "$prefix"
 fi
 
-# License texts, for the packages that contain this GMP.
-licenses="$prefix/share/licenses"
-mkdir -p "$licenses/gmp"
-cp COPYING COPYING.LESSERv3 COPYINGv2 COPYINGv3 "$licenses/gmp/"
 if [ -n "${MINGW_PREFIX:-}" ]; then
   for runtime in libmingwex.a libgcc.a; do
     source_path=$("$compiler" -print-file-name="$runtime")
     test -s "$source_path"
     cp "$source_path" "$prefix/lib/$runtime"
   done
-  mkdir -p "$licenses/mingw-w64" "$licenses/gcc"
-  cp "$MINGW_PREFIX"/share/licenses/crt/COPYING* "$licenses/mingw-w64/"
-  cp "$MINGW_PREFIX"/share/licenses/gcc/COPYING* "$licenses/gcc/"
 fi
 
+mkdir -p "$prefix/share"
 {
   printf 'gmp %s sha256 %s\n' "$GMP_VERSION" "$GMP_SHA256"
   printf 'fat=%s\nCFLAGS=%s\n' "$fat" "$cflags"
   printf 'compiler=%s\n' "$("$compiler" --version | head -n 1)"
+  # The MSYS2 packages behind libgmp.a and the runtime archives next to it.
+  if [ -n "${MINGW_PREFIX:-}" ]; then
+    pacman -Q | grep '^mingw-w64-'
+  fi
 } > "$prefix/share/chiavdf-gmp-build-info.txt"
 cat "$prefix/share/chiavdf-gmp-build-info.txt"
 echo "Built GMP $GMP_VERSION at $prefix"

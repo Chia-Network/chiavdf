@@ -114,6 +114,10 @@ jobs:
       if: matrix.os.matrix != 'macos'
       uses: ./.github/actions/setup-fat-gmp
 
+    - name: Target older x86_64 CPUs on Linux
+      if: matrix.os.matrix == 'ubuntu'
+      run: scripts/target-x86-64-baseline.sh
+
     - name: Install LLVM 22 and Ninja on Windows
       if: matrix.os.matrix == 'windows'
       shell: pwsh
@@ -138,13 +142,13 @@ jobs:
       working-directory: src
       env:
         BUILD_VDF_CLIENT: "N"
-        # The Ubuntu Intel runner's GCC targets Haswell-class CPUs by default,
-        # because its image is Ubuntu's amd64v3 variant.
-        CFLAGS: ${{ matrix.os.matrix == 'ubuntu' && matrix.arch.matrix == 'intel' && '-march=x86-64' || '' }}
-        CXXFLAGS: ${{ matrix.os.matrix == 'ubuntu' && matrix.arch.matrix == 'intel' && '-march=x86-64' || '' }}
       run: |
         cmake . -DBUILD_CHIAVDFC=ON -DBUILD_PYTHON=OFF
         cmake --build .
+
+    - name: Check that the libraries run on older x86_64 CPUs
+      if: matrix.os.matrix == 'ubuntu' && matrix.arch.matrix == 'intel'
+      run: scripts/check-x86-64-baseline.sh src/lib/shared/*.so src/lib/static/*.a
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v7
@@ -168,10 +172,12 @@ jobs:
         # the static one needs the same archives. Ship their license texts too.
         if [ -n "$GMP_PREFIX" ]; then
           cp "$GMP_PREFIX/lib/libgmp.a" "${DIST_DIR}/static/"
+          mkdir "${DIST_DIR}/licenses"
+          cp -r licenses/gmp "${DIST_DIR}/licenses/"
           if [ "$RUNNER_OS" = Windows ]; then
             cp "$GMP_PREFIX/lib/libmingwex.a" "$GMP_PREFIX/lib/libgcc.a" "${DIST_DIR}/static/"
+            cp -r licenses/gcc licenses/mingw-w64 "${DIST_DIR}/licenses/"
           fi
-          cp -r "$GMP_PREFIX/share/licenses" "${DIST_DIR}/licenses"
         fi
 
     - name: Zip (linux/mac)

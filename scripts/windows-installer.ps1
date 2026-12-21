@@ -205,6 +205,12 @@ function Invoke-TestInstaller {
                 throw "Installer did not install $path"
             }
         }
+        foreach ($license in $BundleLicenses) {
+            $path = Join-Path $installDir "licenses/$license"
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "Installer did not install $path"
+            }
+        }
         $enumOutput = (& "$env:SystemRoot\System32\pnputil.exe" /enum-drivers 2>&1 | Out-String)
         if ($LASTEXITCODE -ne 0) {
             throw "pnputil /enum-drivers failed with exit code $LASTEXITCODE"

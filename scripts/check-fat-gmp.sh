@@ -31,38 +31,9 @@ for library in "$archive" "$1/lib/libgmp.dylib"; do
   done
 done
 
-# BMI, ADX and LZCNT instructions may be only in the assembly routines that GMP
-# selects by CPU, whose objects are named after that CPU. In any other object
-# they crash older CPUs, or give wrong results (lzcnt). That happens when
-# configure takes the build machine for the target, or when the compiler targets
-# newer CPUs by default: see --build and -march in scripts/build-fat-gmp.sh.
-# tzcnt is not listed: GMP uses it on purpose where older CPUs, which run it as
-# bsf, get the same result.
-#
-# Finding none in the selected routines means that this check cannot read the
-# disassembly, so that fails too.
-objdump -d "$archive" "$1/lib/libgmpxx.a" | awk '
-  /file format/ {
-    object = $0
-    sub(/:[ \t]*file format.*/, "", object)
-    sub(/^.*[(\/]/, "", object)
-    sub(/\)$/, "", object)
-    selected = object ~ /^(coreihwl|coreibwl|skylake|zen)_/
-    next
-  }
-  /[ \t](mulx|adcx|adox|lzcnt|andn|bextr|blsi|blsmsk|blsr|bzhi|pdep|pext|rorx|sarx|shlx|shrx)[lq]?[ \t]/ {
-    if (selected) expected++
-    else if (!unsafe[object]++) names = names " " object
-  }
-  END {
-    if (names != "") {
-      print "These GMP objects need a Haswell or newer CPU:" names > "/dev/stderr"
-      exit 1
-    }
-    if (!expected) {
-      print "Found no BMI2 routines in the disassembly of GMP" > "/dev/stderr"
-      exit 1
-    }
-  }'
+# This fails when configure takes the build machine for the target, or when the
+# compiler targets newer CPUs by default: see --build and -march in
+# scripts/build-fat-gmp.sh.
+"$(dirname "${BASH_SOURCE[0]}")/check-x86-64-baseline.sh" "$archive" "$1/lib/libgmpxx.a"
 
-echo "GMP at $1 selects its routines by CPU and runs on CPUs older than Haswell"
+echo "GMP at $1 selects its routines by CPU"

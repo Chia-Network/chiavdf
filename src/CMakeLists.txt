@@ -68,63 +68,55 @@ if(APPLE)
   add_compile_definitions(CHIAOSX)
 endif()
 
-# A GMP built with scripts/build-fat-gmp.sh, from a CMake or an environment
-# variable. Windows needs one. Elsewhere the default is the system's GMP.
+if(WIN32)
+  add_compile_definitions(CHIA_WINDOWS NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
+endif()
+
+# A GMP built with scripts/build-fat-gmp.sh or build-macos-gmp.sh, from a CMake or
+# an environment variable. Windows needs one. Elsewhere the default is the
+# system's GMP.
 if(NOT CHIAVDF_GMP_PREFIX)
   set(CHIAVDF_GMP_PREFIX "$ENV{CHIAVDF_GMP_PREFIX}")
 endif()
 file(TO_CMAKE_PATH "${CHIAVDF_GMP_PREFIX}" CHIAVDF_GMP_PREFIX)
 
-if(WIN32)
-  add_compile_definitions(CHIA_WINDOWS NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
-
-  if(NOT CHIAVDF_GMP_PREFIX)
-    message(FATAL_ERROR
-      "Set CHIAVDF_GMP_PREFIX to a GMP built with scripts/build-fat-gmp.sh")
+if(CHIAVDF_GMP_PREFIX)
+  # Set the paths instead of searching. find_library() would keep the result of an
+  # earlier configuration of this build directory.
+  set(GMP_INCLUDES "${CHIAVDF_GMP_PREFIX}/include")
+  set(GMPXX_INCLUDE_DIR "${GMP_INCLUDES}")
+  set(GMP_LIBRARY_DIR "${CHIAVDF_GMP_PREFIX}/lib")
+  if(WIN32)
+    # The MinGW-built archive needs MinGW's runtime when clang-cl links it.
+    set(GMP_LIBRARIES
+      "${GMP_LIBRARY_DIR}/libgmp.a"
+      "${GMP_LIBRARY_DIR}/libmingwex.a"
+      "${GMP_LIBRARY_DIR}/libgcc.a"
+    )
+    # Nothing uses gmpxx's iostream operators, the only part that is not inline.
+    set(GMPXX_LIBRARIES "")
+  elseif(APPLE)
+    set(GMP_LIBRARIES "${GMP_LIBRARY_DIR}/libgmp.dylib")
+    set(GMPXX_LIBRARIES "${GMP_LIBRARY_DIR}/libgmpxx.dylib")
+  else()
+    set(GMP_LIBRARIES "${GMP_LIBRARY_DIR}/libgmp.a")
+    set(GMPXX_LIBRARIES "${GMP_LIBRARY_DIR}/libgmpxx.a")
   endif()
-  find_path(GMP_INCLUDES NAMES gmp.h PATHS "${CHIAVDF_GMP_PREFIX}/include" NO_DEFAULT_PATH)
-  find_library(GMP_LIBRARY NAMES gmp PATHS "${CHIAVDF_GMP_PREFIX}/lib" NO_DEFAULT_PATH)
-  if(NOT GMP_INCLUDES OR NOT GMP_LIBRARY)
-    message(FATAL_ERROR "GMP not found under CHIAVDF_GMP_PREFIX=${CHIAVDF_GMP_PREFIX}")
-  endif()
-  # The MinGW-built archive needs MinGW's runtime when clang-cl links it.
-  set(GMP_LIBRARIES
-    "${GMP_LIBRARY}"
-    "${CHIAVDF_GMP_PREFIX}/lib/libmingwex.a"
-    "${CHIAVDF_GMP_PREFIX}/lib/libgcc.a"
-  )
-  foreach(archive ${GMP_LIBRARIES})
-    if(NOT EXISTS "${archive}")
-      message(FATAL_ERROR "Static GMP archive not found: ${archive}")
+  foreach(file "${GMP_INCLUDES}/gmp.h" "${GMP_INCLUDES}/gmpxx.h" ${GMP_LIBRARIES} ${GMPXX_LIBRARIES})
+    if(NOT EXISTS "${file}")
+      message(FATAL_ERROR "CHIAVDF_GMP_PREFIX has no ${file}")
     endif()
   endforeach()
-  # Nothing uses gmpxx's iostream operators, the only part that is not inline.
-  set(GMPXX_LIBRARIES "")
-  include_directories(${CMAKE_CURRENT_SOURCE_DIR} ${GMP_INCLUDES})
-  message(STATUS "GMP library found at ${GMP_LIBRARY}")
+elseif(WIN32)
+  message(FATAL_ERROR
+    "Set CHIAVDF_GMP_PREFIX to a GMP built with scripts/build-fat-gmp.sh")
 else()
-  if(CHIAVDF_GMP_PREFIX)
-    find_path(GMP_INCLUDES NAMES gmp.h PATHS "${CHIAVDF_GMP_PREFIX}/include" NO_DEFAULT_PATH)
-    find_path(GMPXX_INCLUDE_DIR NAMES gmpxx.h PATHS "${CHIAVDF_GMP_PREFIX}/include" NO_DEFAULT_PATH)
-    find_library(GMP_LIBRARIES NAMES gmp PATHS "${CHIAVDF_GMP_PREFIX}/lib" NO_DEFAULT_PATH)
-    find_library(GMPXX_LIBRARIES NAMES gmpxx PATHS "${CHIAVDF_GMP_PREFIX}/lib" NO_DEFAULT_PATH)
-    foreach(found GMP_INCLUDES GMPXX_INCLUDE_DIR GMP_LIBRARIES GMPXX_LIBRARIES)
-      if(NOT ${found})
-        message(FATAL_ERROR "GMP not found under CHIAVDF_GMP_PREFIX=${CHIAVDF_GMP_PREFIX}")
-      endif()
-    endforeach()
-  endif()
   find_package(GMP REQUIRED)
   find_package(GMPXX REQUIRED)
-  message(STATUS "GMP library found at ${GMP_LIBRARIES}")
-
-  include_directories(
-    ${INCLUDE_DIRECTORIES}
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${GMP_INCLUDES}
-    ${GMPXX_INCLUDE_DIR}
-  )
 endif()
+message(STATUS "GMP library: ${GMP_LIBRARIES}")
+
+include_directories(${CMAKE_CURRENT_SOURCE_DIR} ${GMP_INCLUDES} ${GMPXX_INCLUDE_DIR})
 
 # CMake 3.14+
 include(FetchContent)

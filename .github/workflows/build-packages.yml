@@ -104,7 +104,7 @@ jobs:
       - name: Build and run test-mode VDF tests
         working-directory: src
         run: |
-          make VDF_MODE=1 GMP_PREFIX="$CHIAVDF_GMP_PREFIX" -f Makefile.vdf-client 1weso_test 2weso_test
+          make VDF_MODE=1 -f Makefile.vdf-client 1weso_test 2weso_test
           ./1weso_test 1000
           ./2weso_test 1000
 

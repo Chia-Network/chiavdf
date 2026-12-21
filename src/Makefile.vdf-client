@@ -30,6 +30,7 @@ LDLIBS += -lgmpxx -lgmp -pthread
 CXXFLAGS += $(LTO_FLAGS) -std=c++20 -D VDF_MODE=$(VDF_MODE) -D FAST_MACHINE=1 -pthread $(NOPIE) -fvisibility=hidden
 # A release GMP (scripts/build-fat-gmp.sh on Linux, build-macos-gmp.sh on
 # macOS arm64) must come before the system or Homebrew one, which CI also has.
+GMP_PREFIX ?= $(CHIAVDF_GMP_PREFIX)
 ifneq ($(GMP_PREFIX),)
 CXXFLAGS += -I$(GMP_PREFIX)/include
 CFLAGS += -I$(GMP_PREFIX)/include

@@ -166,7 +166,14 @@ while IFS= read -r macho; do
       done < <(printf '%s\n' "$rpath_list")
       ;;
   esac
-done < <(find "$root" -type f)
+done < <(find "$root" -type f -not -path "$libexec/licenses/*")
+
+for license in LICENSE gmp/COPYING.LESSERv3; do
+  if [ ! -f "$libexec/licenses/$license" ]; then
+    echo "Missing libexec/chiavdf/licenses/$license in $ZIP_PATH" >&2
+    fail=1
+  fi
+done
 
 if [ "$checked" -eq 0 ]; then
   echo "No files found to verify in $ZIP_PATH" >&2

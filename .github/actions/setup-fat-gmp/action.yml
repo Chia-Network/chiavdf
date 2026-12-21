@@ -27,15 +27,17 @@ runs:
         if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
         echo "prefix=$temp/chiavdf-gmp" >> "$GITHUB_OUTPUT"
 
-    # The key covers check-fat-gmp.sh, which the build runs, so a cached copy has
+    # The key covers the check scripts, which the build runs, so a cached copy has
     # passed the current checks.
     - name: Cache GMP
       id: cache
       uses: actions/cache@v6.1.0
       with:
         path: ${{ steps.prefix.outputs.prefix }}
-        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/gmp-pin.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/check-x86-64-baseline.sh', 'scripts/gmp-source.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
 
+    # MSYS2 ships rolling packages, and neither they nor this action are pinned.
+    # That is an accepted risk. The last step logs the versions that built this GMP.
     - name: Set up MSYS2
       if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
       uses: msys2/setup-msys2@v2
@@ -73,4 +75,9 @@ runs:
       shell: bash
       env:
         PREFIX: ${{ steps.prefix.outputs.prefix }}
-      run: echo "CHIAVDF_GMP_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+      run: |
+        echo "CHIAVDF_GMP_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+        # A container has not built it yet, and prints this itself.
+        if [ -e "$PREFIX/share/chiavdf-gmp-build-info.txt" ]; then
+          cat "$PREFIX/share/chiavdf-gmp-build-info.txt"
+        fi

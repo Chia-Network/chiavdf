@@ -56,6 +56,14 @@ $BundleExes = @(
     'emu_hw_test.exe'
 )
 
+# Paths under licenses/ in the zip and the install directory.
+$BundleLicenses = @(
+    'LICENSE',
+    'gmp/COPYING.LESSERv3',
+    'gcc/COPYING.RUNTIME',
+    'mingw-w64/COPYING.MinGW-w64-runtime.txt'
+)
+
 $DllSourceDirs = @(
     (Join-Path $RepoRoot 'src/hw/libft4222')
 )
@@ -109,6 +117,7 @@ function Get-BundlePaths {
         DistDir          = $distDir
         BundleRoot       = $bundleRoot
         BinDir           = Join-Path $bundleRoot 'bin'
+        LicensesDir      = Join-Path $bundleRoot 'licenses'
         AssetPath        = Join-Path $distDir "$baseName.zip"
         WingetAssetPath  = Join-Path $distDir 'chiavdf-win64.zip'
         DriverDir        = Join-Path $RepoRoot 'src/hw/libft4222/driver'
@@ -280,11 +289,17 @@ function Assert-BundleRoot {
     $children = @(Get-ChildItem -LiteralPath $BundleRoot -Force)
     $directories = @($children | Where-Object { $_.PSIsContainer })
     $strayFiles = @($children | Where-Object { -not $_.PSIsContainer })
-    if ($strayFiles.Count -ne 0 -or $directories.Count -ne 1 -or $directories[0].Name -ne 'bin') {
+    $directoryNames = @($directories | ForEach-Object { $_.Name } | Sort-Object) -join ', '
+    if ($strayFiles.Count -ne 0 -or $directoryNames -cne 'bin, licenses') {
         $found = @($children | ForEach-Object { $_.Name } | Sort-Object) -join ', '
-        throw "Windows bundle must contain only bin/. Found: $found"
+        throw "Windows bundle must contain only bin/ and licenses/. Found: $found"
     }
-    $binFiles = @(Get-ChildItem -LiteralPath $directories[0].FullName -Force)
+    foreach ($license in $BundleLicenses) {
+        if (-not (Test-Path -LiteralPath (Join-Path $BundleRoot "licenses/$license") -PathType Leaf)) {
+            throw "Windows bundle is missing licenses/$license"
+        }
+    }
+    $binFiles = @(Get-ChildItem -LiteralPath (Join-Path $BundleRoot 'bin') -Force)
     $nested = @($binFiles | Where-Object { $_.PSIsContainer })
     if ($nested.Count -gt 0) {
         throw "bin/ must be a flat directory. Nested entries: $($nested.Name -join ', ')"
@@ -654,6 +669,8 @@ function Invoke-Assemble {
     New-Item -ItemType Directory -Path $paths.BinDir | Out-Null
     $dlls = @(Get-RequiredRuntimeDlls (Get-BuildExePaths))
     Copy-BundlePayload -BinDir $paths.BinDir -Dlls $dlls
+    Copy-Item -LiteralPath (Join-Path $RepoRoot 'licenses') -Destination $paths.LicensesDir -Recurse
+    Copy-Item -LiteralPath (Join-Path $RepoRoot 'LICENSE') -Destination $paths.LicensesDir
     $dllNames = @($dlls | ForEach-Object { $_.Name })
     Assert-BundleRoot -BundleRoot $paths.BundleRoot -DllNames $dllNames
     Assert-ImportClosure -BinDir $paths.BinDir

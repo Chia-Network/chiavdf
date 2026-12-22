@@ -287,18 +287,21 @@ jobs:
           path: rust_bindings/gmp-win64
 
       - name: Add the license texts of the bundled GMP
-        run: cp -r licenses rust_bindings/gmp-win64/
+        run: cp -r licenses rust_bindings/gmp-win64/ && cp LICENSE rust_bindings/gmp-win64/licenses/
 
       - name: Publish to crates.io (dry run)
         # We use `--allow-dirty` because the `cpp` folder is copied into the working directory.
         # This is necessary because the `cpp` folder is not part of the crate otherwise.
-        run: cargo publish --dry-run -p chiavdf --allow-dirty
+        run: |
+          cargo publish --dry-run -p chiavdf --allow-dirty
+          cargo package -p chiavdf --allow-dirty --no-verify
 
       - name: Upload crate artifacts
         uses: actions/upload-artifact@v7
         with:
           name: crate
-          path: ./target/package/*-*.crate
+          path: target/package/*.crate
+          if-no-files-found: error
 
       - name: Set Env
         uses: Chia-Network/actions/setjobenv@main

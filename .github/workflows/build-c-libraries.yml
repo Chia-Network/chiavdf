@@ -116,6 +116,7 @@ jobs:
 
     - name: Target older x86_64 CPUs on Linux
       if: matrix.os.matrix == 'ubuntu'
+      # target-x86-64-baseline.sh sets CFLAGS/CXXFLAGS for the rest of the job.
       run: scripts/target-x86-64-baseline.sh
 
     - name: Install LLVM 22 and Ninja on Windows
@@ -168,15 +169,13 @@ jobs:
         cp src/c_bindings/c_wrapper.h ${DIST_DIR}/
         find src/lib/static -type f -exec cp {} ${DIST_DIR}/static/ \;
         find src/lib/shared -type f -exec cp {} ${DIST_DIR}/shared/ \;
+        cp -r LICENSE licenses "${DIST_DIR}/"
         # On Windows and Linux the shared library contains GMP; a program linking
         # the static one needs the same archives. Ship their license texts too.
         if [ -n "$GMP_PREFIX" ]; then
           cp "$GMP_PREFIX/lib/libgmp.a" "${DIST_DIR}/static/"
-          mkdir "${DIST_DIR}/licenses"
-          cp -r licenses/gmp "${DIST_DIR}/licenses/"
           if [ "$RUNNER_OS" = Windows ]; then
             cp "$GMP_PREFIX/lib/libmingwex.a" "$GMP_PREFIX/lib/libgcc.a" "${DIST_DIR}/static/"
-            cp -r licenses/gcc licenses/mingw-w64 "${DIST_DIR}/licenses/"
           fi
         fi
 

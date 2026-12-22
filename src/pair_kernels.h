@@ -27,8 +27,6 @@
 
 #include "pair_kernels_config.h"
 
-#if defined(CHIAVDF_PAIR_KERNELS)
-
 #include "nucomp_phases.h"
 
 // mpz_xgcd_partial on fixed, zero-padded limb arrays.
@@ -44,8 +42,9 @@ void mpz_xgcd_partial_pair(mpz_ptr co2a, mpz_ptr co1a, mpz_ptr r2a, mpz_ptr r1a,
 void mpz_gcdinv_one(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a);
 
 // g = gcd(b, a) and v with v*b == g (mod a) for two problems at once, as
-// mpz_gcdext(g, v, NULL, b, a) returns them. Each output must not alias its
-// own inputs. If either lane has a <= 0 or b < 0, both lanes call mpz_gcdext.
+// mpz_gcdext(g, v, NULL, b, a) returns them. No output may alias any input of
+// either lane. If either lane has a <= 0 or b < 0, falls back per lane to
+// mpz_gcdinv_one.
 void mpz_gcdinv_pair(mpz_ptr ga, mpz_ptr va, mpz_srcptr ba, mpz_srcptr aa,
                      mpz_ptr gb, mpz_ptr vb, mpz_srcptr bb, mpz_srcptr ab);
 
@@ -114,7 +113,5 @@ inline void nucomp_form_pair(Form& ax, const Form& bx, const Form& cx,
     qfb_store(ax, &rx);
     qfb_store(ay, &ry);
 }
-
-#endif // CHIAVDF_PAIR_KERNELS
 
 #endif // PAIR_KERNELS_H

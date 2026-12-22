@@ -58,6 +58,7 @@
 #include <memory>
 #include <condition_variable>
 #include "proof_common.h"
+#include "prover_event.h"
 #include "provers.h"
 #include "util.h"
 #include "callback.h"
@@ -451,11 +452,13 @@ class ProverManager {
         main_loop.emplace(&ProverManager::RunEventLoop, this);
     }
 
+    size_t PendingSegmentsForTest(int bucket) {
+        std::lock_guard<std::mutex> lk(prover_mutex);
+        return pending_segments[bucket].size();
+    }
+
     void stop() {
-        {
-            std::lock_guard<std::mutex> lk(new_event_mutex);
-            stopped = true;
-        }
+        stopped = true;
         NotifyNewEvent();
         main_loop->join();
         std::cout << "Prover event loop finished.\n" << std::flush;
@@ -720,8 +723,13 @@ class ProverManager {
                         /*x=*/weso->checkpoints[last_appended[i] / (1 << 16)],
                         /*y=*/weso->checkpoints[(last_appended[i] + sg_length) / (1 << 16)]
                     );
-                    pending_segments[i].emplace_back(sg);
-                    if (!warned && pending_segments[i].size() >= kWindowSize - 2) {
+                    bool warn_now = false;
+                    {
+                        std::lock_guard<std::mutex> lk(prover_mutex);
+                        pending_segments[i].emplace_back(sg);
+                        warn_now = !warned && pending_segments[i].size() >= kWindowSize - 2;
+                    }
+                    if (warn_now) {
                         warned = true;
                         std::cout << "Warning: VDF loop way ahead of proving loop. "
                                   << "Possible proof corruption. Please increase kWindowSize.\n";
@@ -751,6 +759,7 @@ class ProverManager {
                     }
                 }
                 for (int i = 0; i < segment_count; i++) {
+                    std::lock_guard<std::mutex> lk(prover_mutex);
                     if (pending_segments[i].size() > 0) {
                         if (best.IsWorseThan(pending_segments[i][0])) {
                             best = pending_segments[i][0];
@@ -800,7 +809,10 @@ class ProverManager {
                             )
                         );
                         provers[provers.size() - 1].first->start();
-                        pending_segments[index].erase(pending_segments[index].begin());
+                        {
+                            std::lock_guard<std::mutex> lk(prover_mutex);
+                            pending_segments[index].erase(pending_segments[index].begin());
+                        }
                     }
                 }
             }
@@ -820,6 +832,7 @@ class ProverManager {
     // Active or paused provers currently running.
     std::vector<std::pair<std::unique_ptr<InterruptableProver>, Segment>> provers;
     // Vectors of segments needing proving, for each segment length.
+    std::mutex prover_mutex;
     std::vector<std::vector<Segment>> pending_segments;
     // For each segment length, remember the endpoint of the last segment marked as pending.
     std::vector<uint64_t> last_appended;

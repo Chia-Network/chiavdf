@@ -577,7 +577,6 @@ class HwProver : public ParallelProver {
         GenerateProof();
     }
 
-#if defined(CHIAVDF_PAIR_KERNELS)
     void ComposeTwo(form& a, const form& b, const form& c,
                     form& d, const form& e, const form& f) override {
         if (vdf->pair_kernels)
@@ -585,7 +584,6 @@ class HwProver : public ParallelProver {
         else
             ParallelProver::ComposeTwo(a, b, c, d, e, f);
     }
-#endif
 
     void stop() override {
     }
@@ -817,11 +815,7 @@ void init_vdf_state(struct vdf_state *vdf, struct vdf_proof_opts *opts, const ch
     form initial = DeserializeForm(discriminant, init_form, BQFC_FORM_SIZE, false);
     size_t num_values;
     vdf->retain_asic_values = opts && opts->retain_asic_values;
-#if defined(CHIAVDF_PAIR_KERNELS)
     vdf->pair_kernels = opts ? opts->pair_kernels : CHIAVDF_PAIR_KERNELS_DEFAULT;
-#else
-    vdf->pair_kernels = false;
-#endif
     hw_proof_reset_retained_values(vdf);
     vdf->cur_iters = 0;
     vdf->iters_offset = 0;

@@ -9,32 +9,17 @@
 #ifndef FAST_STORAGE_H
 #define FAST_STORAGE_H
 
+#include "prover_event.h"
 #include "vdf_new.h"
 
 #include <atomic>
 #include <memory>
 
-extern bool new_event;
-extern std::mutex new_event_mutex;
-extern std::condition_variable new_event_cv;
-
-inline void NotifyNewEvent()
-{
-    {
-        std::lock_guard<std::mutex> lk(new_event_mutex);
-        new_event = true;
-    }
-    new_event_cv.notify_all();
-}
-
 class FastStorage {
   public:
     FastStorage(FastAlgorithmCallback* weso) {
-        stopped = false;
         this->weso = weso;
-        intermediates_stored = std::make_unique<std::atomic<bool>[]>(1 << 19);
-        for (int i = 0; i < (1 << 19); i++)
-            intermediates_stored[i].store(false, std::memory_order_relaxed);
+        halves_done = std::make_unique<std::atomic<uint8_t>[]>(1 << 18);
 
         for (int i = 0; i < intermediates_threads; i++) {
             storage_threads.push_back(std::thread([this] {CalculateIntermediatesThread(); }));
@@ -44,7 +29,7 @@ class FastStorage {
     ~FastStorage() {
         {
             std::lock_guard<std::mutex> lk(intermediates_mutex);
-            stopped = true;
+            stopped.store(true, std::memory_order_release);
         }
         intermediates_cv.notify_all();
         for (int i = 0; i < storage_threads.size(); i++) {
@@ -55,14 +40,11 @@ class FastStorage {
 
     void AddIntermediates(uint64_t iter) {
         int bucket = iter / (1 << 16);
-        int subbucket = 0;
-        if (iter % (1 << 16))
-            subbucket = 1;
-        intermediates_stored[2 * bucket + subbucket].store(true, std::memory_order_release);
+        halves_done[bucket].fetch_add(1, std::memory_order_acq_rel);
         // Wake on every half-window. Two threads can finish the two halves
         // together, and a check that both flags are set can miss the wakeup.
-        // The prover re-reads the flags and starts a window only when both
-        // halves are stored.
+        // The prover re-reads the half count and starts a window only when
+        // both halves are stored.
         NotifyNewEvent();
     }
 
@@ -76,7 +58,7 @@ class FastStorage {
                 uint64_t power_2 = 1LL << (16 + 2 * i);
                 int kl = (i == 0) ? 10 : (12 * (power_2 >> 18));
                 if ((iteration % power_2) % kl == 0) {
-                    if (stopped) return;
+                    if (stopped.load(std::memory_order_acquire)) return;
                     form* mulf = weso->GetForm(iteration, i);
                     weso->SetForm(NL_FORM, &y, mulf, /*reduced=*/false);
                 }
@@ -97,23 +79,23 @@ class FastStorage {
 
     // Called from the prover thread only.
     uint64_t GetFinishedSegment() {
-        uint64_t iter = intermediates_iter.load(std::memory_order_relaxed);
-        while (intermediates_stored[2 * (iter / (1 << 16))].load(std::memory_order_acquire) &&
-               intermediates_stored[2 * (iter / (1 << 16)) + 1].load(std::memory_order_acquire)) {
-                    iter += (1 << 16);
-                }
-        intermediates_iter.store(iter, std::memory_order_relaxed);
+        uint64_t iter = intermediates_iter;
+        while (iter / (1 << 16) < (1 << 18) &&
+               halves_done[iter / (1 << 16)].load(std::memory_order_acquire) == 2) {
+            iter += (1 << 16);
+        }
+        intermediates_iter = iter;
         return iter;
     }
 
     void CalculateIntermediatesThread() {
-        while (!stopped) {
+        while (!stopped.load(std::memory_order_acquire)) {
             {
                 std::unique_lock<std::mutex> lk(intermediates_mutex);
                 intermediates_cv.wait(lk, [&] {
-                    return (!pending_intermediates.empty() || stopped);
+                    return (!pending_intermediates.empty() || stopped.load(std::memory_order_acquire));
                 });
-                if (!stopped) {
+                if (!stopped.load(std::memory_order_acquire)) {
                     uint64_t iter_begin = (*pending_intermediates.begin()).first;
                     form y = (*pending_intermediates.begin()).second;
                     pending_intermediates.erase(pending_intermediates.begin());
@@ -127,13 +109,14 @@ class FastStorage {
   private:
     std::vector<std::thread> storage_threads;
     FastAlgorithmCallback* weso;
-    std::unique_ptr<std::atomic<bool>[]> intermediates_stored;
-    bool stopped;
+    std::unique_ptr<std::atomic<uint8_t>[]> halves_done;
+    std::atomic<bool> stopped{false};
     std::map<uint64_t, form> pending_intermediates;
     int intermediates_threads = 6;
     std::mutex intermediates_mutex;
     std::condition_variable intermediates_cv;
-    std::atomic<uint64_t> intermediates_iter{0};
+    // Accessed by the prover event-loop thread only.
+    uint64_t intermediates_iter = 0;
 };
 
 #endif // FAST_STORAGE_H

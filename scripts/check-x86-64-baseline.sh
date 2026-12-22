@@ -20,6 +20,13 @@ if command -v readelf >/dev/null; then
       exit 1
     fi
   done
+else
+  for file in "$@"; do
+    if [ "$(od -An -tx1 -N4 "$file" 2>/dev/null | tr -d ' \n')" = 7f454c46 ]; then
+      echo "readelf is required to check ELF ISA notes on $file" >&2
+      exit 1
+    fi
+  done
 fi
 
 # POPCNT, AVX and later, BMI, ADX and LZCNT. Older CPUs crash on these, or give

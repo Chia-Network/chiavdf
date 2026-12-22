@@ -57,12 +57,7 @@ $BundleExes = @(
 )
 
 # Paths under licenses/ in the zip and the install directory.
-$BundleLicenses = @(
-    'LICENSE',
-    'gmp/COPYING.LESSERv3',
-    'gcc/COPYING.RUNTIME',
-    'mingw-w64/COPYING.MinGW-w64-runtime.txt'
-)
+$BundleLicenses = @('LICENSE', 'gmp/COPYING.LESSERv3')
 
 $DllSourceDirs = @(
     (Join-Path $RepoRoot 'src/hw/libft4222')
@@ -289,8 +284,9 @@ function Assert-BundleRoot {
     $children = @(Get-ChildItem -LiteralPath $BundleRoot -Force)
     $directories = @($children | Where-Object { $_.PSIsContainer })
     $strayFiles = @($children | Where-Object { -not $_.PSIsContainer })
-    $directoryNames = @($directories | ForEach-Object { $_.Name } | Sort-Object) -join ', '
-    if ($strayFiles.Count -ne 0 -or $directoryNames -cne 'bin, licenses') {
+    $directoryNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($directory in $directories) { [void]$directoryNames.Add($directory.Name) }
+    if ($strayFiles.Count -ne 0 -or $directories.Count -ne 2 -or -not $directoryNames.SetEquals([string[]]@('bin', 'licenses'))) {
         $found = @($children | ForEach-Object { $_.Name } | Sort-Object) -join ', '
         throw "Windows bundle must contain only bin/ and licenses/. Found: $found"
     }

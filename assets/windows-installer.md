@@ -73,7 +73,7 @@ driver\ftdiport.cat
 driver\amd64\...
 driver\i386\...
 driver\SOURCE.txt
-LICENSE.txt
+licenses\LICENSE
 ```
 
 The setup exe embeds the **already signed** `bin\` tree. It does not download

@@ -14,8 +14,8 @@
     Every function here produces exactly what the reference produces:
     - mpz_xgcd_partial_fixed and mpz_xgcd_partial_pair give the same state
       as mpz_xgcd_partial (same Lehmer decisions, xgcd_lehmer_step.h);
-    - mpz_gcdinv_pair gives the same gcd and cofactor as
-      mpz_gcdext(g, v, NULL, b, a);
+    - mpz_gcdinv_one and mpz_gcdinv_pair give the same gcd and cofactor as
+      mpz_gcdext(g, v, NULL, b, a), including when a <= 0 or b < 0;
     - qfb_nudupl_pair and qfb_nucomp_pair give the same unreduced forms as
       qfb_nudupl and qfb_nucomp (shared phases, nucomp_phases.h).
 
@@ -38,14 +38,21 @@ void mpz_xgcd_partial_fixed(mpz_ptr co2, mpz_ptr co1, mpz_ptr r2, mpz_ptr r1, mp
 void mpz_xgcd_partial_pair(mpz_ptr co2a, mpz_ptr co1a, mpz_ptr r2a, mpz_ptr r1a, mpz_srcptr La,
                            mpz_ptr co2b, mpz_ptr co1b, mpz_ptr r2b, mpz_ptr r1b, mpz_srcptr Lb);
 
+// g = gcd(b, a) and v with v*b == g (mod a), as
+// mpz_gcdext(g, v, NULL, b, a) returns them. g and v must not alias b or a.
+// If a <= 0 or b < 0, this calls mpz_gcdext and returns that result.
+void mpz_gcdinv_one(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a);
+
 // g = gcd(b, a) and v with v*b == g (mod a) for two problems at once, as
-// mpz_gcdext(g, v, NULL, b, a) returns them. Requires a > 0 and b >= 0.
+// mpz_gcdext(g, v, NULL, b, a) returns them. Each output must not alias its
+// own inputs. If either lane has a <= 0 or b < 0, both lanes call mpz_gcdext.
 void mpz_gcdinv_pair(mpz_ptr ga, mpz_ptr va, mpz_srcptr ba, mpz_srcptr aa,
                      mpz_ptr gb, mpz_ptr vb, mpz_srcptr bb, mpz_srcptr ab);
 
-// The check mpz_gcdinv_pair applies to each result: if v is not the
-// cofactor with |v| < a/(2g) that mpz_gcdext returns, recompute g and v with
-// mpz_gcdext. Euclid's cofactor always meets that bound; this is a guard.
+// Picks the cofactor representative mpz_gcdext returns: if v is not the
+// cofactor with |v| < a/(2g), recompute g and v with mpz_gcdext. This checks
+// the size bound only. It does not check that g divides a and b, or that
+// v*b == g (mod a).
 void mpz_gcdinv_settle(mpz_ptr g, mpz_ptr v, mpz_srcptr b, mpz_srcptr a);
 
 // rx = fx^2 and ry = fy^2, as qfb_nudupl. The partial GCDs run as a pair;

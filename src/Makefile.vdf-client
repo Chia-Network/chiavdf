@@ -93,10 +93,10 @@ all: $(BINS)
 clean:
 	rm -f *.o hw/*.o $(BINS) compile_asm emu_hw_test hw_test hw_vdf_client emu_hw_vdf_client hw_proof_wait_test ftdi_identity_test hw_initialization_test
 
-$(BINS) avx512_test: %: %.o lzcnt.o $(ASM_OBJS)
+$(BINS) avx512_test: %: %.o pair_kernels.o lzcnt.o $(ASM_OBJS)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-$(addsuffix .o,$(BINS)) avx512_test.o: CXXFLAGS += $(OPT_CFLAGS)
+$(addsuffix .o,$(BINS)) avx512_test.o pair_kernels.o: CXXFLAGS += $(OPT_CFLAGS)
 
 lzcnt.o: refcode/lzcnt.c
 	$(CC) $(CFLAGS) -c refcode/lzcnt.c

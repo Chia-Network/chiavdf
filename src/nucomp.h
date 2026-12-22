@@ -37,6 +37,7 @@ limitations under the License.
 **/
 
 #include "xgcd_partial.c"
+#include "pair_kernels.h"
 
 #include "chiavdf_profile.h"
 
@@ -77,10 +78,11 @@ void qfb_nucomp(qfb_t r, const qfb_t f, const qfb_t g, mpz_t const& D, mpz_t con
 
    /* nucomp calculation (phases in nucomp_phases.h) */
    if (qfb_nucomp_prepare(ctx, left, right))
-      mpz_gcdext(ctx.sp, ctx.v1, NULL, ctx.t, ctx.a1);
+      mpz_gcdinv_one(ctx.sp, ctx.v1, ctx.t, ctx.a1);
    const bool partial = qfb_nucomp_reduce_k(ctx, L);
    if (partial)
-      mpz_xgcd_partial(ctx.co2, ctx.co1, ctx.r2, ctx.r1, L);
+      // Same result as mpz_xgcd_partial. A negative input, or one longer than 10 limbs, falls back to it.
+      mpz_xgcd_partial_fixed(ctx.co2, ctx.co1, ctx.r2, ctx.r1, L);
    qfb_nucomp_finish(ctx, r, right, D, partial);
 }
 
@@ -129,7 +131,7 @@ void qfb_nudupl(qfb_t r, qfb_t f, mpz_t const& D, mpz_t const& L)
     if (timing) t0 = std::chrono::steady_clock::now();
 #endif
     /* s = gcd(|b|, a); v2 = coefficient for |b| (mod a) */
-    mpz_gcdext(ctx.s, ctx.v2, NULL, ctx.b_abs, ctx.a1);
+    mpz_gcdinv_one(ctx.s, ctx.v2, ctx.b_abs, ctx.a1);
 #if defined(VDF_TEST)
     if (timing)
         prof->gcdext_time_ns += uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -154,7 +156,8 @@ void qfb_nudupl(qfb_t r, qfb_t f, mpz_t const& D, mpz_t const& L)
 #if defined(VDF_TEST)
         if (timing) t0 = std::chrono::steady_clock::now();
 #endif
-        mpz_xgcd_partial(ctx.co2, ctx.co1, ctx.r2, ctx.r1, L);
+        // Same result as mpz_xgcd_partial. A negative input, or one longer than 10 limbs, falls back to it.
+        mpz_xgcd_partial_fixed(ctx.co2, ctx.co1, ctx.r2, ctx.r1, L);
 #if defined(VDF_TEST)
         if (timing)
             prof->xgcd_partial_time_ns += uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(

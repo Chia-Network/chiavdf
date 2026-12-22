@@ -25,14 +25,16 @@ GMP_CXXFLAGS="-O3 -std=gnu++17"
 # or 10.0-10.2. 11.0 is the first Apple Silicon release.
 GMP_DEPLOYMENT_TARGET=11.0
 
+gmp_build_info() {
+  printf 'gmp %s sha256 %s\nfat=%s\nCFLAGS=%s\nCXXFLAGS=%s\n' "$GMP_VERSION" "$GMP_SHA256" "$1" "$2" "$3"
+  [ -z "${4:-}" ] || printf 'MACOSX_DEPLOYMENT_TARGET=%s\n' "$4"
+}
+
 # The lines that identify the macOS arm64 release build. The build links its build
 # info, which contains them, into the __TEXT,__chiavdf_gmp section; the check
 # requires each of them exactly.
 gmp_release_identity() {
-  printf 'gmp %s sha256 %s\n' "$GMP_VERSION" "$GMP_SHA256"
-  printf 'CFLAGS=%s\n' "$GMP_CFLAGS"
-  printf 'CXXFLAGS=%s\n' "$GMP_CXXFLAGS"
-  printf 'MACOSX_DEPLOYMENT_TARGET=%s\n' "$GMP_DEPLOYMENT_TARGET"
+  gmp_build_info 0 "$GMP_CFLAGS" "$GMP_CXXFLAGS" "$GMP_DEPLOYMENT_TARGET"
 }
 
 # Unpack the pinned source, and set build_dir and src_dir. This sets an EXIT trap

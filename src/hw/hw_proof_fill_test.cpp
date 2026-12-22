@@ -43,7 +43,6 @@ static void check_fill_pairing_rule()
     }
 }
 
-#if defined(CHIAVDF_PAIR_KERNELS)
 static vdf_work *make_fill(vdf_state &vdf, const form &start, uint64_t start_iters,
                            uint64_t grid_iters, uint32_t n_steps)
 {
@@ -113,4 +112,3 @@ static void check_paired_fills()
     require(!value_bit(vdf.valid_values, 5), "A bad paired fill published its grid value");
     require(value_bit(vdf.abandoned_values, 5), "A bad paired fill did not abandon its range");
 }
-#endif

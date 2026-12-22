@@ -5,8 +5,6 @@
 
 #include <gtest/gtest.h>
 
-#if defined(CHIAVDF_PAIR_KERNELS)
-
 #include <vector>
 
 // The paired kernels must produce exactly what the reference kernels produce:
@@ -234,6 +232,30 @@ TEST(PairKernelsRegressionTest, GcdinvEdgesAndFallbackMatchGmp)
         ExpectGcdext(g[1], v[1], signed_b[i], signed_a[i]);
     }
 
+    // a == 0 still has to match mpz_gcdext.
+    const integer zero_a(0);
+    {
+        const integer b = f.chain[1].a;
+        integer g[2], v[2];
+        mpz_gcdinv_one(g[0].impl, v[0].impl, b.impl, zero_a.impl);
+        ExpectGcdext(g[0], v[0], b, zero_a);
+        mpz_gcdinv_pair(g[0].impl, v[0].impl, b.impl, zero_a.impl,
+                        g[1].impl, v[1].impl, b.impl, zero_a.impl);
+        ExpectGcdext(g[0], v[0], b, zero_a);
+        ExpectGcdext(g[1], v[1], b, zero_a);
+    }
+
+    // One lane out of contract must not disturb the other lane.
+    {
+        const integer in_b = f.chain[1].a;
+        const integer out_b = -f.chain[2].a;
+        integer g[2], v[2];
+        mpz_gcdinv_pair(g[0].impl, v[0].impl, in_b.impl, a.impl,
+                        g[1].impl, v[1].impl, out_b.impl, a.impl);
+        ExpectGcdext(g[0], v[0], in_b, a);
+        ExpectGcdext(g[1], v[1], out_b, a);
+    }
+
     // A valid inverse in the wrong residue class representative (v + a/g)
     // breaks the bound, and must be replaced by mpz_gcdext's.
     integer b = f.chain[3].a * integer(6), m;
@@ -383,5 +405,3 @@ TEST(PairKernelsRegressionTest, PairedComposeTwoMatchesParallelProver)
         }
     }
 }
-
-#endif  // CHIAVDF_PAIR_KERNELS

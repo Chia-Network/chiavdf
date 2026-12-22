@@ -35,10 +35,8 @@ runs:
       if: runner.os != 'Windows' && inputs.container == ''
       shell: bash
       run: |
-        compiler=gcc
-        if [ "$RUNNER_OS" = macOS ]; then compiler=clang; fi
-        version=$("$compiler" --version)
-        echo "version=$(printf '%s' "${version%%$'\n'*}" | tr -cs 'A-Za-z0-9.' -)" >> "$GITHUB_OUTPUT"
+        version=$(scripts/build-fat-gmp.sh --print-compiler)
+        echo "version=$(printf '%s' "$version" | tr -cs 'A-Za-z0-9.' -)" >> "$GITHUB_OUTPUT"
 
     # The key covers the check scripts, which the build runs, so a cached copy has
     # passed the current checks.
@@ -47,13 +45,13 @@ runs:
       uses: actions/cache@v6.1.0
       with:
         path: ${{ steps.prefix.outputs.prefix }}
-        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}${{ steps.compiler.outputs.version }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/check-x86-64-baseline.sh', 'scripts/gmp-source.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/check-x86-64-baseline.sh', 'scripts/gmp-source.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
 
-    # MSYS2 ships rolling packages, and neither they nor this action are pinned.
-    # That is an accepted risk. The last step logs the versions that built this GMP.
+    # MSYS2 ships rolling packages. The action is pinned; the packages are not.
+    # The last step logs the versions that built this GMP.
     - name: Set up MSYS2
       if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
-      uses: msys2/setup-msys2@v2
+      uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
       with:
         msystem: UCRT64
         release: false

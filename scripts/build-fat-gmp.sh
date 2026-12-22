@@ -23,6 +23,7 @@ set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
   echo "Usage: scripts/build-fat-gmp.sh PREFIX" >&2
+  echo "       scripts/build-fat-gmp.sh --print-compiler" >&2
   exit 2
 fi
 
@@ -33,6 +34,7 @@ patch_file="$script_dir/gmp-6.3.0-fat-isa.patch"
 
 prefix=$1
 fat=1
+embed_build_info=0
 compiler=gcc
 m4_path=$(command -v m4 || true)
 # GMP 6.3.0 does not configure with C23, which GCC 15 and later default to.
@@ -47,7 +49,9 @@ library_suffix=a
 case "$(uname -s)-$(uname -m)" in
   UCRT64*-x86_64 | MINGW*-x86_64 | MSYS*-x86_64)
     m4_path=/usr/bin/m4.exe
-    prefix=$(cygpath -u "$prefix")
+    if [ "$1" != --print-compiler ]; then
+      prefix=$(cygpath -u "$prefix")
+    fi
     compiler=x86_64-w64-mingw32-gcc
     platform_args=(--build=x86_64-pc-msys --host=x86_64-w64-mingw32)
     # Take fprintf from libmingwex.a. MSVC's C runtime has it only inline, or in
@@ -66,27 +70,36 @@ case "$(uname -s)-$(uname -m)" in
     # Names no CPU, so that configure does not pick routines for the build machine.
     platform_args=(--build=aarch64-unknown-linux-gnu)
     ;;
-  Darwin-x86_64 | Darwin-arm64)
+  Darwin-arm64)
+    compiler=clang
+    fat=0
+    embed_build_info=1
+    cflags=$GMP_CFLAGS
+    cxxflags=$GMP_CXXFLAGS
+    export MACOSX_DEPLOYMENT_TARGET="$GMP_DEPLOYMENT_TARGET"
+    library_args=(--enable-shared --disable-static)
+    library_suffix=dylib
+    platform_args=("--build=aarch64-apple-darwin$(uname -r | cut -d. -f1)" CC=clang CXX=clang++)
+    ;;
+  Darwin-x86_64)
     compiler=clang
     cflags=$GMP_CFLAGS
     cxxflags=$GMP_CXXFLAGS
     export MACOSX_DEPLOYMENT_TARGET="$GMP_DEPLOYMENT_TARGET"
-    if [ "$(uname -m)" = arm64 ]; then
-      fat=0
-      build_cpu=aarch64
-      library_args=(--enable-shared --disable-static)
-      library_suffix=dylib
-    else
-      build_cpu=x86_64
-      library_args=(--enable-shared --enable-static)
-    fi
-    platform_args=("--build=$build_cpu-apple-darwin$(uname -r | cut -d. -f1)" CC=clang CXX=clang++)
+    library_args=(--enable-shared --enable-static)
+    platform_args=("--build=x86_64-apple-darwin$(uname -r | cut -d. -f1)" CC=clang CXX=clang++)
     ;;
   *)
     echo "Unsupported platform: $(uname -s) $(uname -m)" >&2
     exit 1
     ;;
 esac
+
+if [ "$1" = --print-compiler ]; then
+  version=$("$compiler" --version)
+  printf '%s\n' "${version%%$'\n'*}"
+  exit 0
+fi
 
 if [ ! -x "$m4_path" ]; then
   echo "GNU m4 was not found" >&2
@@ -104,18 +117,14 @@ fi
 
 build_info="$build_dir/chiavdf-gmp-build-info.txt"
 {
-  printf 'gmp %s sha256 %s\n' "$GMP_VERSION" "$GMP_SHA256"
-  printf 'fat=%s\nCFLAGS=%s\nCXXFLAGS=%s\n' "$fat" "$cflags" "$cxxflags"
-  if [ -n "${MACOSX_DEPLOYMENT_TARGET:-}" ]; then
-    printf 'MACOSX_DEPLOYMENT_TARGET=%s\n' "$MACOSX_DEPLOYMENT_TARGET"
-  fi
+  gmp_build_info "$fat" "$cflags" "$cxxflags" "${MACOSX_DEPLOYMENT_TARGET:-}"
   printf 'compiler=%s\n' "$("$compiler" --version | head -n 1)"
   # The MSYS2 packages behind libgmp.a and the runtime archives next to it.
   if [ -n "${MINGW_PREFIX:-}" ]; then
     pacman -Q | grep '^mingw-w64-'
   fi
 } > "$build_info"
-if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then
+if [ "$embed_build_info" = 1 ]; then
   platform_args+=("LDFLAGS=-Wl,-sectcreate,__TEXT,__chiavdf_gmp,$build_info")
 fi
 

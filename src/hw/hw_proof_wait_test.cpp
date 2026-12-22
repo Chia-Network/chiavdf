@@ -379,9 +379,7 @@ int main() {
         check_segment_threads_hw_prover();
         check_completed_checkpoint_reuse();
         check_fill_pairing_rule();
-#if defined(CHIAVDF_PAIR_KERNELS)
         check_paired_fills();
-#endif
         {
             vdf_state vdf{};
             initialize_wait_state(vdf);

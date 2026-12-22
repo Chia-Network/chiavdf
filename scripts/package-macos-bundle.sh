@@ -176,7 +176,7 @@ for tool in "${MACOS_BUNDLE_TOOLS[@]}"; do
   cp "src/$tool" "$bin_dir/"
 done
 mkdir -p "$libexec_dir/licenses"
-cp -R LICENSE licenses/gmp "$libexec_dir/licenses/"
+cp -R LICENSE licenses/. "$libexec_dir/licenses/"
 
 # FTDI and GMP share one libexec directory. The staging script rewrites
 # install names and the executable rpath in one install_name_tool pass, before

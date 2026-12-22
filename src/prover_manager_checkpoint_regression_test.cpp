@@ -28,7 +28,7 @@ void MarkFirstWindowFinished(FastStorage& storage)
 // FastStorage can mark a 2^16 window finished before the worker stores the
 // end checkpoint. Starting the proof then copies the zero form and divides
 // by zero. The prover must wait until the worker has reached the window end.
-TEST(ProverManagerCheckpointRegressionTest, FastStorageFinishedBeforeCheckpointDoesNotCrash)
+TEST(ProverManagerCheckpointRegressionTest, WaitsForCheckpointBeforeSchedulingSegment)
 {
     set_rounding_mode();
     integer D = MakeDiscriminant();
@@ -38,19 +38,26 @@ TEST(ProverManagerCheckpointRegressionTest, FastStorageFinishedBeforeCheckpointD
     ProverManager pm(D, &weso, &storage, 1, 1);
     pm.start();
 
+    integer L = root(-D, 4);
+    form y = f;
+    PulmarkReducer reducer;
+    for (int iteration = 1; iteration <= (1 << 16); ++iteration) {
+        nudupl_form(y, y, D, L);
+        reducer.reduce(y);
+        if (iteration % 10 == 0) {
+            *weso.GetForm(iteration, 0) = y;
+        }
+    }
+    weso.checkpoints[1] = y;
+
     MarkFirstWindowFinished(storage);
 
-    std::atomic<bool> done{false};
-    std::thread prover([&] {
-        pm.Prove(1 << 16);
-        done = true;
-    });
+    // The 1 s window checks that the event loop does not schedule the window
+    // (and does not crash) before the worker reaches its end.
     std::this_thread::sleep_for(std::chrono::seconds(1));
-    EXPECT_FALSE(done.load());
-    EXPECT_EQ(mpz_sgn(weso.checkpoints[1].a.impl), 0);
 
     pm.stop();
-    prover.join();
+    EXPECT_EQ(pm.ScheduledItersForTest(0), 0u);
 }
 
 // After that early FastStorage finish, the same window must still prove once

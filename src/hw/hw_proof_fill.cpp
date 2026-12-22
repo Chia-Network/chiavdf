@@ -121,7 +121,6 @@ void hw_proof_calc_values(struct vdf_state *vdf, struct vdf_work *work, int thr_
         FillLane *y = lanes[1] && lanes[1]->active ? &*lanes[1] : nullptr;
         if (!x && !y)
             break;
-#if defined(CHIAVDF_PAIR_KERNELS)
         if (x && y) {
             nudupl_form_pair(x->f, y->f, vdf->D, vdf->L, true);
             reducer.reduce(x->f);
@@ -130,7 +129,6 @@ void hw_proof_calc_values(struct vdf_state *vdf, struct vdf_work *work, int thr_
             y->advance();
             continue;
         }
-#endif
         for (FillLane *one : {x, y}) {
             if (!one)
                 continue;

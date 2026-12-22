@@ -86,12 +86,12 @@ SignedUninstaller=yes
 ; a directory they chose.
 Type: filesandordirs; Name: "{app}\bin"; Check: IsSameDirectoryUpgrade
 Type: filesandordirs; Name: "{app}\driver"; Check: IsSameDirectoryUpgrade
+Type: files; Name: "{app}\LICENSE.txt"; Check: IsSameDirectoryUpgrade
 
 [Files]
 Source: "{#MyBundleDir}\bin\*"; DestDir: "{app}\bin"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#MyDriverDir}\*"; DestDir: "{app}\driver"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#MyBundleDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#MyRepoRoot}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Code]
 const

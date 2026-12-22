@@ -2,6 +2,7 @@
 #define PROVERS_H
 
 #include "prover_base.hpp"
+#include "prover_event.h"
 #include "callback.h"
 
 // Owns a prover worker thread. Start() is single-shot and Join() is idempotent.
@@ -115,10 +116,6 @@ class TwoWesolowskiProver : public Prover{
     ProverWorker worker;
 };
 
-extern bool new_event;
-extern std::mutex new_event_mutex;
-extern std::condition_variable new_event_cv;
-
 class InterruptableProver: public Prover {
   public:
     InterruptableProver(Segment segm, integer D, FastAlgorithmCallback* weso) : Prover(segm, D) {
@@ -196,11 +193,7 @@ class InterruptableProver: public Prover {
         is_finished = true;
         if (!is_fully_finished) {
             // Notify event loop a proving thread is free.
-            {
-                std::lock_guard<std::mutex> lk(new_event_mutex);
-                new_event = true;
-            }
-            new_event_cv.notify_one();
+            NotifyNewEvent();
             is_fully_finished = true;
         }
     }

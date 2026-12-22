@@ -58,6 +58,7 @@
 #include <memory>
 #include <condition_variable>
 #include "proof_common.h"
+#include "prover_event.h"
 #include "provers.h"
 #include "util.h"
 #include "callback.h"
@@ -451,11 +452,11 @@ class ProverManager {
         main_loop.emplace(&ProverManager::RunEventLoop, this);
     }
 
+    // Call only after stop().
+    uint64_t ScheduledItersForTest(int bucket) const { return last_appended[bucket]; }
+
     void stop() {
-        {
-            std::lock_guard<std::mutex> lk(new_event_mutex);
-            stopped = true;
-        }
+        stopped = true;
         NotifyNewEvent();
         main_loop->join();
         std::cout << "Prover event loop finished.\n" << std::flush;

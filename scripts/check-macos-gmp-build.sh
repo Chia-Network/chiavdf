@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Fail unless a macOS release zip ships the GMP from scripts/build-macos-gmp.sh.
+# Fail unless a macOS release zip ships the GMP from scripts/build-fat-gmp.sh.
 #
 # That build links a __TEXT,__chiavdf_gmp section into libgmp and libgmpxx with
-# the identity lines from scripts/macos-gmp-release.sh (version, tarball hash,
+# the identity lines from scripts/gmp-source.sh (version, tarball hash,
 # flags, deployment target). Homebrew's bottle has no such section, so a bundle
 # that silently fell back to Homebrew GMP fails here, as does a build from
 # another tarball or with other flags. Each library must also be a two-level
 # namespace dylib for the release deployment target.
 set -euo pipefail
 
-# shellcheck source=scripts/macos-gmp-release.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/macos-gmp-release.sh"
+# shellcheck source=scripts/gmp-source.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gmp-source.sh"
 
 if [ "$#" -ne 1 ]; then
   echo "Usage: scripts/check-macos-gmp-build.sh <bundle.zip>" >&2

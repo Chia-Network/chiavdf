@@ -6,13 +6,12 @@
 # not look in a sibling lib directory. Every shipped exe and DLL therefore
 # lives in bin/. The set of DLLs is the import closure of those binaries:
 # each non-system import must exist in bin/ under the name in the import
-# table. MPIR's proxy loads its CPU variant from the directory that contains
-# mpir.dll, so the other native DLLs in that directory ship with it. The VC++
-# runtime is copied from the MSVC redist and is part of the closure. The zip
-# is launched from an empty directory with a PATH that contains only the
-# system directories. ListSignFiles reports the six chiavdf executables and the
-# MPIR DLLs for Chia-Network/actions/sign/azure-windows; the VC++ runtime and
-# the FTDI DLLs keep their vendor signatures. Package verifies every shipped
+# table. GMP is linked into the executables. The VC++ runtime is copied from
+# the MSVC redist and is part of the closure. The zip is launched from an empty
+# directory with a PATH that contains only the system directories.
+# ListSignFiles reports the six chiavdf executables for
+# Chia-Network/actions/sign/azure-windows; the VC++ runtime and the FTDI DLLs
+# keep their vendor signatures. Package verifies every shipped
 # Authenticode signature, requires a timestamp and the expected Chia signer for
 # our signed files, and accepts the vendor chain for the remaining DLLs.
 #
@@ -57,8 +56,15 @@ $BundleExes = @(
     'emu_hw_test.exe'
 )
 
+# Paths under licenses/ in the zip and the install directory.
+$BundleLicenses = @(
+    'LICENSE',
+    'gmp/COPYING.LESSERv3',
+    'gcc/COPYING.RUNTIME',
+    'mingw-w64/COPYING.MinGW-w64-runtime.txt'
+)
+
 $DllSourceDirs = @(
-    (Join-Path $RepoRoot 'mpir_gc_x64'),
     (Join-Path $RepoRoot 'src/hw/libft4222')
 )
 
@@ -111,6 +117,7 @@ function Get-BundlePaths {
         DistDir          = $distDir
         BundleRoot       = $bundleRoot
         BinDir           = Join-Path $bundleRoot 'bin'
+        LicensesDir      = Join-Path $bundleRoot 'licenses'
         AssetPath        = Join-Path $distDir "$baseName.zip"
         WingetAssetPath  = Join-Path $distDir 'chiavdf-win64.zip'
         DriverDir        = Join-Path $RepoRoot 'src/hw/libft4222/driver'
@@ -282,11 +289,17 @@ function Assert-BundleRoot {
     $children = @(Get-ChildItem -LiteralPath $BundleRoot -Force)
     $directories = @($children | Where-Object { $_.PSIsContainer })
     $strayFiles = @($children | Where-Object { -not $_.PSIsContainer })
-    if ($strayFiles.Count -ne 0 -or $directories.Count -ne 1 -or $directories[0].Name -ne 'bin') {
+    $directoryNames = @($directories | ForEach-Object { $_.Name } | Sort-Object) -join ', '
+    if ($strayFiles.Count -ne 0 -or $directoryNames -cne 'bin, licenses') {
         $found = @($children | ForEach-Object { $_.Name } | Sort-Object) -join ', '
-        throw "Windows bundle must contain only bin/. Found: $found"
+        throw "Windows bundle must contain only bin/ and licenses/. Found: $found"
     }
-    $binFiles = @(Get-ChildItem -LiteralPath $directories[0].FullName -Force)
+    foreach ($license in $BundleLicenses) {
+        if (-not (Test-Path -LiteralPath (Join-Path $BundleRoot "licenses/$license") -PathType Leaf)) {
+            throw "Windows bundle is missing licenses/$license"
+        }
+    }
+    $binFiles = @(Get-ChildItem -LiteralPath (Join-Path $BundleRoot 'bin') -Force)
     $nested = @($binFiles | Where-Object { $_.PSIsContainer })
     if ($nested.Count -gt 0) {
         throw "bin/ must be a flat directory. Nested entries: $($nested.Name -join ', ')"
@@ -357,7 +370,6 @@ function Get-ShippedBinaries {
 
 function Get-BinariesWeSign {
     param([Parameter(Mandatory = $true)][string]$BinDir)
-    $mpirRoot = (Resolve-Path -LiteralPath (Join-Path $RepoRoot 'mpir_gc_x64')).Path
     $paths = [System.Collections.Generic.List[string]]::new()
     foreach ($exe in $BundleExes) {
         $path = Join-Path $BinDir $exe
@@ -365,21 +377,6 @@ function Get-BinariesWeSign {
             throw "Missing expected binary to sign: $path"
         }
         $paths.Add($path)
-    }
-    foreach ($dll in @(Get-RequiredRuntimeDlls (Get-BuildExePaths))) {
-        $sourceDir = [System.IO.Path]::GetDirectoryName($dll.Source)
-        if (-not $sourceDir.Equals($mpirRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-            continue
-        }
-        $path = Join-Path $BinDir $dll.Name
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Missing MPIR DLL to sign: $path"
-        }
-        $paths.Add($path)
-    }
-    $names = @($paths | ForEach-Object { [System.IO.Path]::GetFileName($_) })
-    if ($names -cnotcontains 'mpir.dll') {
-        throw 'mpir.dll was not selected for signing.'
     }
     return @($paths.ToArray())
 }
@@ -672,6 +669,8 @@ function Invoke-Assemble {
     New-Item -ItemType Directory -Path $paths.BinDir | Out-Null
     $dlls = @(Get-RequiredRuntimeDlls (Get-BuildExePaths))
     Copy-BundlePayload -BinDir $paths.BinDir -Dlls $dlls
+    Copy-Item -LiteralPath (Join-Path $RepoRoot 'licenses') -Destination $paths.LicensesDir -Recurse
+    Copy-Item -LiteralPath (Join-Path $RepoRoot 'LICENSE') -Destination $paths.LicensesDir
     $dllNames = @($dlls | ForEach-Object { $_.Name })
     Assert-BundleRoot -BundleRoot $paths.BundleRoot -DllNames $dllNames
     Assert-ImportClosure -BinDir $paths.BinDir

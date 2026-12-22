@@ -2,6 +2,7 @@
 #include "prover.hpp"
 #include "verifier.h"
 #include "create_discriminant.h"
+#include <cstdint>
 #include <gtest/gtest.h>
 
 namespace {
@@ -50,6 +51,100 @@ TEST(ProofArithmeticRegressionTest, FastPowPreservesFullWidthBaseAndExponent) {
             EXPECT_EQ(FastPow(base, exponent, modulus).to_string(), expected.to_string());
         }
     }
+}
+
+// Check the aliased form used by callers such as xgcd_partial.c.
+template<class T>
+void check_word_arithmetic_in_place(T word) {
+    const integer reference(std::to_string(word));
+    const chiavdf::gmp_word_view view(word);
+    for (const char* text : {"0", "1", "-1", "0xffffffffffffffff",
+                             "0xfedcba98765432100123456789abcdef0123456789abcdef",
+                             "-0xfedcba98765432100123456789abcdef0123456789abcdef"}) {
+        integer out(text);
+        const integer start = out;
+        const integer product = start * reference;
+
+        out = start;
+        chiavdf::gmp_mul_word(out.impl, out.impl, word);
+        EXPECT_EQ(out.to_string(), product.to_string());
+        out = start;
+        mpz_mul(out.impl, out.impl, view);
+        EXPECT_EQ(out.to_string(), product.to_string());
+
+        out = start;
+        chiavdf::gmp_addmul_word(out.impl, out.impl, word);
+        EXPECT_EQ(out.to_string(), (start + product).to_string());
+        out = start;
+        mpz_addmul(out.impl, out.impl, view);
+        EXPECT_EQ(out.to_string(), (start + product).to_string());
+
+        if constexpr (std::is_unsigned_v<T>) {
+            out = start;
+            chiavdf::gmp_submul_word(out.impl, out.impl, word);
+            EXPECT_EQ(out.to_string(), (start - product).to_string());
+            out = start;
+            mpz_submul(out.impl, out.impl, view);
+            EXPECT_EQ(out.to_string(), (start - product).to_string());
+        }
+    }
+}
+
+// The word helpers use GMP's scalar functions where long has 64 bits, and a
+// gmp_word_view on Windows. Check both here, so that every platform tests the view.
+template<class T>
+void check_word_arithmetic(T word) {
+    const integer reference(std::to_string(word));
+    const chiavdf::gmp_word_view view(word);
+    EXPECT_EQ(mpz_cmp(view, reference.impl), 0);
+    for (const char* text : {"0", "1", "-1", "0xffffffffffffffff",
+                             "0xfedcba98765432100123456789abcdef0123456789abcdef",
+                             "-0xfedcba98765432100123456789abcdef0123456789abcdef"}) {
+        const integer in(text), start("-0x123456789abcdef0fedcba9876543210");
+        const integer product = in * reference;
+        integer out;
+        chiavdf::gmp_mul_word(out.impl, in.impl, word);
+        EXPECT_EQ(out.to_string(), product.to_string());
+        mpz_mul(out.impl, in.impl, view);
+        EXPECT_EQ(out.to_string(), product.to_string());
+
+        out = start;
+        chiavdf::gmp_addmul_word(out.impl, in.impl, word);
+        EXPECT_EQ(out.to_string(), (start + product).to_string());
+        out = start;
+        mpz_addmul(out.impl, in.impl, view);
+        EXPECT_EQ(out.to_string(), (start + product).to_string());
+
+        if constexpr (std::is_unsigned_v<T>) {
+            out = start;
+            chiavdf::gmp_submul_word(out.impl, in.impl, word);
+            EXPECT_EQ(out.to_string(), (start - product).to_string());
+            out = start;
+            mpz_submul(out.impl, in.impl, view);
+            EXPECT_EQ(out.to_string(), (start - product).to_string());
+        }
+    }
+    check_word_arithmetic_in_place(word);
+}
+
+TEST(ProofArithmeticRegressionTest, WordHelpersPreserveFullWidth) {
+    for (uint64_t word : {uint64_t(0), uint64_t(1), uint64_t(UINT32_MAX), uint64_t(1) << 32,
+                          uint64_t(1) << 63, UINT64_MAX}) {
+        check_word_arithmetic(word);
+        check_word_arithmetic(static_cast<int64_t>(word));
+        check_word_arithmetic(static_cast<int64_t>(uint64_t(0) - word));
+    }
+    check_word_arithmetic(INT64_MAX);
+
+    for (uint32_t word : {uint32_t(0), uint32_t(1), uint32_t(INT32_MAX),
+                          uint32_t(INT32_MAX) + 1, UINT32_MAX}) {
+        check_word_arithmetic(word);
+        check_word_arithmetic(static_cast<int32_t>(word));
+        check_word_arithmetic(static_cast<int32_t>(uint32_t(0) - word));
+    }
+    check_word_arithmetic(INT32_MAX);
+    check_word_arithmetic(INT32_MIN);
+    check_word_arithmetic(int32_t(-1));
 }
 
 TEST(ProofArithmeticRegressionTest, ShiftedWordExtractionMatchesGmp) {

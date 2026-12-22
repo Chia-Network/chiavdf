@@ -26,7 +26,7 @@ shows up as a 403 / `SignerSign()` failure.
 3. The `sign-windows` job runs for optimized Windows builds on pushes, releases,
    and manual dispatches. It enters the `windows-code-signing` environment,
    downloads the binaries and staged FTDI driver, assembles the bundle, signs the
-   executables and MPIR DLLs, packages and verifies the zip, builds the Inno
+   executables, packages and verifies the zip, builds the Inno
    Setup installer from the signed bundle, signs the installer, finalizes the
    signed hash/stable alias, and verifies the installer plus a silent
    install/uninstall smoke test before uploading `windows-amd64-bundle`.
@@ -53,7 +53,7 @@ The `sign-windows` job signs the six shipped chiavdf executables:
 - `hw_test.exe`
 - `emu_hw_test.exe`
 
-It also signs the MPIR DLLs, including `mpir.dll`. The list comes from
+The list comes from
 `scripts/package-windows-bundle.ps1 -Action ListSignFiles`. The VC++ 2015-2022
 runtime DLLs and the FTDI DLLs keep the signatures they shipped with. The shared
 action signs and checks each file; the packaged zip is then extracted and
@@ -118,7 +118,7 @@ The script exposes these actions:
 
 - `Assemble` requires `INSTALLER_VERSION` and builds `dist/windows/<bundle>/bin`.
 - `ListSignFiles` requires `INSTALLER_VERSION` and prints the absolute paths of
-  the six executables and MPIR DLLs.
+  the six executables.
 - `Package` requires `INSTALLER_VERSION`, `IS_RELEASE`, and `REQUIRE_SIGNATURES`.
   Set `REQUIRE_SIGNATURES=false` for an unsigned local package; set it to `true`
   only after signing, and optionally set `EXPECTED_SIGNER_SUBJECT`,

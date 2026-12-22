@@ -1,16 +1,21 @@
 name: Install macOS Intel dependencies
-description: Install pinned precompiled GMP/Boost and Kitware CMake on x86_64 macOS runners. The GMP dylibs have absolute /opt/macos-x86_64-deps install names, so that fixed prefix is required.
+description: Install pinned precompiled Boost, Kitware CMake, and the GMP from setup-fat-gmp on x86_64 macOS runners.
 
 runs:
   using: composite
   steps:
-    - name: Install precompiled GMP/Boost and Kitware CMake
+    - name: Set up GMP
+      id: gmp
+      uses: ./.github/actions/setup-fat-gmp
+
+    - name: Install precompiled Boost and Kitware CMake
       shell: bash
       env:
         GMP_VERSION: "6.3.0"
         BOOST_VERSION: "1.92.0"
         CMAKE_VERSION: "4.5.1"
         PREFIX: /opt/macos-x86_64-deps
+        GMP_PREFIX: ${{ steps.gmp.outputs.prefix }}
         DEPS_BASE_URL: https://download.chia.net/macos-intel-deps
         # SHA-256 of the downloaded macOS Intel dependencies zip.
         DEPS_SHA256: d125a9555cfd0ec0795c49a602710d2db5c589a563b1fed5b9b5ccb9b80f255e
@@ -41,6 +46,8 @@ runs:
         sudo rm -rf "$PREFIX"
         sudo mkdir -p "$PREFIX"
         sudo tar -xzf "$work/$deps_tarball" -C "$PREFIX"
+        # This package's GMP has only baseline x86-64 routines. Use setup-fat-gmp's.
+        sudo rm -f "$PREFIX"/lib/libgmp* "$PREFIX"/include/gmp*.h "$PREFIX"/lib/pkgconfig/gmp*.pc
 
         curl --fail --silent --show-error --location --retry 3 "$cmake_url" -o "$work/$cmake_tarball"
         echo "$CMAKE_SHA256  $work/$cmake_tarball" | shasum -a 256 -c -
@@ -59,9 +66,7 @@ runs:
 
         {
           echo "MACOS_INTEL_DEPS_PREFIX=$PREFIX"
-          echo "CMAKE_PREFIX_PATH=$PREFIX"
-          echo "CPATH=$PREFIX/include${CPATH:+:$CPATH}"
-          echo "LIBRARY_PATH=$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-          echo "GMP_PREFIX=$PREFIX"
-          echo "CHIAVDF_GMP_PREFIX=$PREFIX"
+          echo "CMAKE_PREFIX_PATH=$GMP_PREFIX:$PREFIX"
+          echo "CPATH=$GMP_PREFIX/include:$PREFIX/include${CPATH:+:$CPATH}"
+          echo "LIBRARY_PATH=$GMP_PREFIX/lib:$PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
         } >> "$GITHUB_ENV"

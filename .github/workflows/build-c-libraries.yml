@@ -109,10 +109,14 @@ jobs:
       if: matrix.os.matrix == 'macos' && matrix.arch.matrix == 'intel'
       uses: ./.github/actions/install-macos-intel-deps
 
-    - name: Checkout mpir for windows
-      if: matrix.os.matrix == 'windows'
-      shell: bash
-      run: bash scripts/get-mpir-gc-x64.sh
+    - name: Set up GMP on Windows and Linux
+      id: gmp
+      if: matrix.os.matrix != 'macos'
+      uses: ./.github/actions/setup-fat-gmp
+
+    - name: Target older x86_64 CPUs on Linux
+      if: matrix.os.matrix == 'ubuntu'
+      run: scripts/target-x86-64-baseline.sh
 
     - name: Install LLVM 22 and Ninja on Windows
       if: matrix.os.matrix == 'windows'
@@ -142,6 +146,10 @@ jobs:
         cmake . -DBUILD_CHIAVDFC=ON -DBUILD_PYTHON=OFF
         cmake --build .
 
+    - name: Check that the libraries run on older x86_64 CPUs
+      if: matrix.os.matrix == 'ubuntu' && matrix.arch.matrix == 'intel'
+      run: scripts/check-x86-64-baseline.sh src/lib/shared/*.so src/lib/static/*.a
+
     - name: Upload artifacts
       uses: actions/upload-artifact@v7
       with:
@@ -150,6 +158,8 @@ jobs:
 
     - name: Assemble directory of headers and libraries for distribution
       shell: bash
+      env:
+        GMP_PREFIX: ${{ steps.gmp.outputs.prefix }}
       run: |
         DIST_DIR="chiavdfc-${{ matrix.os.matrix }}-${{ matrix.arch.matrix }}"
         echo "DIST_DIR=$DIST_DIR" >> "$GITHUB_ENV"
@@ -158,6 +168,17 @@ jobs:
         cp src/c_bindings/c_wrapper.h ${DIST_DIR}/
         find src/lib/static -type f -exec cp {} ${DIST_DIR}/static/ \;
         find src/lib/shared -type f -exec cp {} ${DIST_DIR}/shared/ \;
+        # On Windows and Linux the shared library contains GMP; a program linking
+        # the static one needs the same archives. Ship their license texts too.
+        if [ -n "$GMP_PREFIX" ]; then
+          cp "$GMP_PREFIX/lib/libgmp.a" "${DIST_DIR}/static/"
+          mkdir "${DIST_DIR}/licenses"
+          cp -r licenses/gmp "${DIST_DIR}/licenses/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$GMP_PREFIX/lib/libmingwex.a" "$GMP_PREFIX/lib/libgcc.a" "${DIST_DIR}/static/"
+            cp -r licenses/gcc licenses/mingw-w64 "${DIST_DIR}/licenses/"
+          fi
+        fi
 
     - name: Zip (linux/mac)
       if: runner.os != 'Windows'

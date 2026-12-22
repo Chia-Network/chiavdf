@@ -67,7 +67,8 @@ The package installs:
 - `/usr/lib/libft4222.so` (SONAME `libft4222.so`)
 - `/etc/udev/rules.d/99-chiavdf.rules`
 
-The package depends on `libgmp-dev` and `libboost-system-dev`. The apt index
+The package depends only on the C and C++ runtime libraries. Its binaries contain GMP,
+whose license is in `/usr/share/doc/chiavdf/licenses`. The apt index
 publishes `amd64` and `arm64`; other architectures build from source. A
 `.deb` built by this tree is `chiavdf_<version>-1_<arch>.deb` with
 `Package: chiavdf`. The `chiavdf-hw` package in the
@@ -143,8 +144,6 @@ bin\vdf_client.exe
 bin\vdf_bench.exe
 bin\LibFT4222-64.dll
 bin\FTD2XX.dll
-bin\mpir.dll
-bin\<mpir cpu variants>
 bin\<VC++ 2015-2022 runtime DLLs, such as VCRUNTIME140.dll and MSVCP140.dll>
 ```
 
@@ -153,9 +152,9 @@ The setup exe installs that `bin\` tree under
 `%ProgramFiles%\Chia\chiavdf\driver`, and adds the `bin` directory to the
 machine `PATH`.
 
-Optimized Windows builds outside pull requests sign the six chiavdf executables, the MPIR DLLs, and the setup exe with Azure Artifact Signing before the assets are uploaded or published; the FTDI and VC++ runtime DLLs keep their vendor signatures. Details are in `assets/windows-release-signing.md`.
+Optimized Windows builds outside pull requests sign the six chiavdf executables and the setup exe with Azure Artifact Signing before the assets are uploaded or published; the FTDI and VC++ runtime DLLs keep their vendor signatures. Details are in `assets/windows-release-signing.md`.
 
-The zip has a flat `bin\` and no `lib\`. The loader looks in the executable's directory, then System32, the Windows directory, the current directory, and `PATH`; it does not search a sibling `lib\`. Every non-system import of every shipped executable and DLL is in `bin\` under the exact name in its import table. That includes the MPIR CPU variants beside `mpir.dll` and the VC++ 2015-2022 runtime copied from the MSVC redist. Run the extracted binaries directly:
+The zip has a flat `bin\` and no `lib\`. The loader looks in the executable's directory, then System32, the Windows directory, the current directory, and `PATH`; it does not search a sibling `lib\`. Every non-system import of every shipped executable and DLL is in `bin\` under the exact name in its import table. That includes the VC++ 2015-2022 runtime copied from the MSVC redist. Run the extracted binaries directly:
 
 ```powershell
 .\bin\hw_vdf_client.exe --list
@@ -269,11 +268,16 @@ caffeinate -is ./hw_vdf_client 8000 3
 The Windows workflow job configures CMake with Ninja and `clang-cl`. Run it from a shell that already has the x64 MSVC environment (the "x64 Native Tools" prompt, or `vcvars64.bat`), LLVM's `clang-cl` (`C:\Program Files\LLVM\bin`), and Ninja. `bash` here is Git Bash or any bash that can see `scripts/`.
 
 ```bat
-bash scripts/get-mpir-gc-x64.sh
 powershell -ExecutionPolicy Bypass -File scripts/get-libft4222.ps1 install
 ```
 
-`get-mpir-gc-x64.sh` clones https://github.com/Chia-Network/mpir_gc_x64.git at the commit in `scripts/mpir_gc_x64.commit` into `mpir_gc_x64\`. The workflow installs the other tools with Chocolatey when they are missing: `choco install llvm ninja -y` and `choco install boost-msvc-14.3 -y` (headers under `C:\local\boost_*`).
+GMP is linked statically. Build it once in an MSYS2 UCRT64 shell with the packages `msys/m4 msys/lzip msys/patch base-devel mingw-w64-ucrt-x86_64-toolchain`:
+
+```bash
+bash scripts/build-fat-gmp.sh 'C:\chiavdf-gmp'
+```
+
+Then set `CHIAVDF_GMP_PREFIX` to that directory (`$env:CHIAVDF_GMP_PREFIX = 'C:\chiavdf-gmp'`) in the shell that runs CMake. The workflow installs the other tools with Chocolatey when they are missing: `choco install llvm ninja -y` and `choco install boost-msvc-14.3 -y` (headers under `C:\local\boost_*`).
 
 Set `BOOST_INCLUDE_DIR` to that Boost directory, then configure and build the same targets the workflow builds:
 
@@ -296,10 +300,10 @@ cmake -S src -B build -G Ninja `
 cmake --build build --target vdf_client vdf_bench 1weso_test 2weso_test prover_test regression_unit_tests regression_io_tests hw_proof_wait_test ftdi_identity_test hw_initialization_test emu_hw_test hw_test emu_hw_vdf_client hw_vdf_client
 ```
 
-Binaries land in `build\`. The workflow's smoke test puts the build directory, `src\hw\libft4222`, and `mpir_gc_x64` on `PATH` before starting them:
+Binaries land in `build\`. The workflow's smoke test puts the build directory and `src\hw\libft4222` on `PATH` before starting them:
 
 ```powershell
-$env:PATH = "$PWD\build;$PWD\src\hw\libft4222;$PWD\mpir_gc_x64;$env:PATH"
+$env:PATH = "$PWD\build;$PWD\src\hw\libft4222;$env:PATH"
 .\build\emu_hw_vdf_client.exe --list
 .\build\hw_vdf_client.exe --list
 ```

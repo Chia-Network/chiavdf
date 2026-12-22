@@ -4,7 +4,7 @@
 // Digests of the reference class-group arithmetic (nudupl_form, nucomp_form,
 // mpz_xgcd_partial) on fixed inputs, for reference_golden_regression_test.cpp.
 // Inputs come from SHA-256, not GMP's random generator, so they are the same
-// with GMP and MPIR on every platform. Include after vdf.h.
+// with GMP on every platform. Include after vdf.h.
 
 #include "picosha2.h"
 

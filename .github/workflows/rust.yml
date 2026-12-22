@@ -69,6 +69,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
 
+      - name: Set up GMP
+        uses: ./.github/actions/setup-fat-gmp
+
       - name: Cache cargo registry + build artifacts
         uses: actions/cache@v6.1.0
         with:
@@ -204,41 +207,10 @@ jobs:
           # Keep the SDK and CRT toolset consistent with the client build.
           toolset: '14.44'
 
-      - name: Cache MinGW GMP on Windows
-        if: matrix.os.name == 'Windows'
-        id: gmp-cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: ${{ runner.temp }}/chiavdf-gmp
-          key: ${{ runner.os }}-${{ runner.arch }}-mingw-gmp-${{ hashFiles('scripts/build-windows-mingw-gmp.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
-
-      - name: Set up MSYS2 on Windows
-        if: matrix.os.name == 'Windows' && steps.gmp-cache.outputs.cache-hit != 'true'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          release: false
-          update: true
-          install: >-
-            msys/m4
-            msys/lzip
-            msys/patch
-            base-devel
-            mingw-w64-x86_64-toolchain
-
-      - name: Build MinGW GMP on Windows
-        if: matrix.os.name == 'Windows' && steps.gmp-cache.outputs.cache-hit != 'true'
-        shell: msys2 {0}
-        run: bash scripts/build-windows-mingw-gmp.sh "$RUNNER_TEMP/chiavdf-gmp"
-
-      - name: Configure MinGW GMP on Windows
-        if: matrix.os.name == 'Windows'
-        shell: pwsh
-        run: |
-          $prefix = Join-Path $env:RUNNER_TEMP 'chiavdf-gmp'
-          "CHIAVDF_GMP_PREFIX=$prefix" >> $env:GITHUB_ENV
-          "MINGW_LIBMINGWEX=$prefix/lib/libmingwex.a" >> $env:GITHUB_ENV
-          "MINGW_LIBGCC=$prefix/lib/libgcc.a" >> $env:GITHUB_ENV
+      - name: Set up GMP on Windows and Linux
+        id: gmp
+        if: matrix.os.name != 'macOS'
+        uses: ./.github/actions/setup-fat-gmp
 
       - name: Install libclang-dev on Linux
         if: matrix.os.name == 'Ubuntu'
@@ -279,7 +251,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: rust-crate-windows-gmp
-          path: ${{ runner.temp }}/chiavdf-gmp
+          path: ${{ steps.gmp.outputs.prefix }}
           if-no-files-found: error
 
   build_crate:
@@ -297,6 +269,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # This job links the system GMP, as a user of the published crate does.
       - name: Build Rust crate
         run: cargo build --release -p chiavdf
 
@@ -312,6 +285,9 @@ jobs:
         with:
           name: rust-crate-windows-gmp
           path: rust_bindings/gmp-win64
+
+      - name: Add the license texts of the bundled GMP
+        run: cp -r licenses rust_bindings/gmp-win64/
 
       - name: Publish to crates.io (dry run)
         # We use `--allow-dirty` because the `cpp` folder is copied into the working directory.

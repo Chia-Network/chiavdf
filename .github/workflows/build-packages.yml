@@ -96,7 +96,10 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -y -o Acquire::Retries=3
-          sudo apt-get install -y build-essential cmake libgmp-dev libboost-python-dev libpython3-dev libboost-system-dev
+          sudo apt-get install -y build-essential cmake libboost-python-dev libpython3-dev libboost-system-dev
+
+      - name: Set up GMP
+        uses: ./.github/actions/setup-fat-gmp
 
       - name: Build and run test-mode VDF tests
         working-directory: src

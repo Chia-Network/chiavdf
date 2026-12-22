@@ -65,8 +65,6 @@ bin\emu_hw_vdf_client.exe
 bin\emu_hw_test.exe
 bin\LibFT4222-64.dll
 bin\FTD2XX.dll
-bin\mpir.dll
-bin\<MPIR CPU variants>
 bin\<VC++ 2015-2022 runtime DLLs>
 driver\ftdibus.inf
 driver\ftdibus.cat
@@ -145,7 +143,7 @@ The release flow is:
    driver directory.
 2. Install the pinned Inno Setup 6.7.3 release after verifying its SHA-256, then
    install the Azure signing client.
-3. Sign the six executables and MPIR DLLs.
+3. Sign the six executables.
 4. Package and verify the portable zip.
 5. Build the setup exe from the signed bundle and driver files. `ISCC` receives
    a `SignTool` through `/S`, so Inno signs the setup exe and, with

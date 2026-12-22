@@ -12,23 +12,28 @@ test-command = "mv {project}/chiavdf {project}/DO_NOT_IMPORT && pytest -v {proje
 skip = "cp31?t-* *-manylinux_i686 *-win32 *-musllinux_*"
 
 [tool.cibuildwheel.linux]
-environment = "BUILD_VDF_CLIENT=N"
+environment = "BUILD_VDF_CLIENT=N CHIAVDF_GMP_PREFIX=/opt/chiavdf-gmp"
+# A directory on the host that CI caches. cibuildwheel mounts the host at /host.
+environment-pass = ["CHIAVDF_GMP_CACHE"]
 build-verbosity = 0
 before-all = """
-yum -y install epel-release \
-&& echo "epel-release installed" \
-&& yum -y install boost-devel lzip \
-&& echo "boost-devel and lzip installed" \
-&& curl -L https://download.chia.net/vdf/gmp-6.3.0.tar.lz -o gmp-6.3.0.tar.lz \
-&& echo "be5c908a7a836c3a9bd9d62aa58563c5e9e7fef94c43a7f42dbc35bb6d02733c  gmp-6.3.0.tar.lz" | sha256sum -c - \
-&& tar x --lzip -f gmp-6.3.0.tar.lz \
-&& rm gmp-6.3.0.tar.lz \
-&& cd gmp-6.3.0 \
-&& patch < ../src/lib/gmp-6.3.0.diff  \
-&& ./configure --enable-fat --enable-cxx \
-&& make && make install && cd .. && rm -rf gmp-6.3.0 \
-&& cmake --version \
-&& uname -a \
+set -eu
+yum -y install epel-release
+yum -y install boost-devel lzip m4
+if [ -z "${CHIAVDF_GMP_CACHE:-}" ]; then
+  {project}/scripts/build-fat-gmp.sh "$CHIAVDF_GMP_PREFIX"
+else
+  cache="/host$CHIAVDF_GMP_CACHE"
+  if [ -e "$cache/share/chiavdf-gmp-build-info.txt" ]; then
+    echo "Using the cached GMP"
+  else
+    {project}/scripts/build-fat-gmp.sh "$cache"
+  fi
+  cp -r "$cache" "$CHIAVDF_GMP_PREFIX"
+fi
+cat "$CHIAVDF_GMP_PREFIX/share/chiavdf-gmp-build-info.txt"
+cmake --version
+uname -a
 """
 before-build = "python -m pip install --upgrade pip"
 
@@ -72,8 +77,8 @@ environment = {MACOSX_DEPLOYMENT_TARGET="15", SYSTEM_VERSION_COMPAT=0, BUILD_VDF
 
 [tool.cibuildwheel.windows]
 build-verbosity = 0
-before-all = "bash scripts/get-mpir-gc-x64.sh"
 environment = {BUILD_VDF_CLIENT="N"}
+before-all = "if not defined CHIAVDF_GMP_PREFIX (echo Set CHIAVDF_GMP_PREFIX to a GMP built with scripts/build-fat-gmp.sh & exit 1)"
 before-build = "pip install delvewheel"
 test-command = """
 mv {project}/chiavdf {project}/DO_NOT_IMPORT && \
@@ -81,9 +86,4 @@ pytest -v {project}/tests && \
 python {project}/tools/vdf_bench.py discr 50 && \
 python {project}/tools/vdf_bench.py prove 100000
 """
-repair-wheel-command = """
-delvewheel repair -v -w {dest_dir} {wheel} \
---no-mangle-all \
---add-path mpir_gc_x64 \
---add-dll mpir.dll;mpir_gc.dll;mpir_broadwell.dll;mpir_broadwell_avx.dll;mpir_bulldozer.dll;mpir_haswell.dll;mpir_piledriver.dll;mpir_sandybridge.dll;mpir_skylake_avx.dll \
-"""
+repair-wheel-command = "delvewheel repair -v -w {dest_dir} {wheel} --no-mangle-all"

@@ -19,10 +19,6 @@ else
 NOPIE = -no-pie
 LTO_FLAGS = -flto=auto
 endif
-# Windows builds don't use PIE flags.
-ifeq ($(OS),Windows_NT)
-NOPIE =
-endif
 # macOS linker warns that -no_pie is deprecated; omit across Darwin targets.
 ifeq ($(UNAME),Darwin)
 NOPIE =
@@ -30,23 +26,18 @@ endif
 
 CFLAGS += $(LTO_FLAGS) $(NOPIE)
 LDFLAGS += $(LTO_FLAGS) $(NOPIE) -g
-ifeq ($(OS),Windows_NT)
-LDLIBS += -lmpirxx -lmpir -lws2_32
-CXXFLAGS += $(LTO_FLAGS) -std=c++20 -D VDF_MODE=$(VDF_MODE) -D FAST_MACHINE=1 $(NOPIE) -fvisibility=hidden
-else
 LDLIBS += -lgmpxx -lgmp -pthread
 CXXFLAGS += $(LTO_FLAGS) -std=c++20 -D VDF_MODE=$(VDF_MODE) -D FAST_MACHINE=1 -pthread $(NOPIE) -fvisibility=hidden
-endif
-ifeq ($(UNAME),Darwin)
-CXXFLAGS += -D CHIAOSX=1
-LDFLAGS += -Wl,-headerpad_max_install_names
-# A GMP from scripts/build-macos-gmp.sh (macOS arm64 releases) must come before
-# Homebrew's, which CI still installs.
+# A release GMP (scripts/build-fat-gmp.sh) must come before the system or Homebrew one, which CI also has.
+GMP_PREFIX ?= $(CHIAVDF_GMP_PREFIX)
 ifneq ($(GMP_PREFIX),)
 CXXFLAGS += -I$(GMP_PREFIX)/include
 CFLAGS += -I$(GMP_PREFIX)/include
 LDFLAGS += -L$(GMP_PREFIX)/lib
 endif
+ifeq ($(UNAME),Darwin)
+CXXFLAGS += -D CHIAOSX=1
+LDFLAGS += -Wl,-headerpad_max_install_names
 # Homebrew (common on macOS) installs boost/gmp to /opt/homebrew or /usr/local
 ifneq ($(wildcard /opt/homebrew/include/boost/asio.hpp),)
 CXXFLAGS += -I/opt/homebrew/include
@@ -115,11 +106,6 @@ compile_asm: compile_asm.o
 
 HW_OBJS = $(addprefix hw/,hw_util.o hw_proof.o hw_proof_fill.o hw_proof_queue.o hw_timelord_frame.o hw_interface.o timelord_live_control.o chia_driver.o ftdi_driver.o ftdi_i2c.o vdf_driver.o pll_freqs.o) vdf_base_hw.o vdf_hw_symbol_anchors.o prover_runtime.o pair_kernels.o lzcnt.o
 EMU_OBJS = hw/emu_funcs.o hw/emu_runner.o
-ifeq ($(OS),Windows_NT)
-HW_LIB = hw/libft4222/LibFT4222-64.lib
-HW_FTD2XX_LIB = hw/libft4222/ftd2xx.lib
-HW_LIBS = $(HW_LIB) $(HW_FTD2XX_LIB)
-else
 ifeq ($(UNAME),Darwin)
 HW_LIB = hw/libft4222/libft4222.dylib
 HW_FTD2XX_LIB = hw/libft4222/libftd2xx.dylib
@@ -134,7 +120,6 @@ $(error Unsupported Linux architecture for FT4222 hardware tools: $(ARCH). Expec
 endif
 HW_LIB = hw/libft4222/$(HW_LIB_DIR)/libft4222.so
 HW_LIBS = $(HW_LIB)
-endif
 endif
 
 ifeq ($(UNAME),Darwin)

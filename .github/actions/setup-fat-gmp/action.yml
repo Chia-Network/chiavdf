@@ -1,0 +1,96 @@
+name: Set up GMP
+description: >-
+  Build (or restore from the cache) the GMP from scripts/build-fat-gmp.sh on
+  Windows, Linux and macOS, and export CHIAVDF_GMP_PREFIX.
+
+inputs:
+  container:
+    description: >-
+      Name of a container that builds GMP into the prefix itself, later in the
+      job. This action then only restores and saves the cache for it.
+    default: ""
+
+outputs:
+  prefix:
+    description: Directory that contains GMP's include and lib directories
+    value: ${{ steps.prefix.outputs.prefix }}
+
+runs:
+  using: composite
+  steps:
+    # Forward slashes work in every shell, and in CMake.
+    - name: Choose the GMP prefix
+      id: prefix
+      shell: bash
+      run: |
+        temp=$RUNNER_TEMP
+        if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
+        echo "prefix=$temp/chiavdf-gmp" >> "$GITHUB_OUTPUT"
+
+    # For the cache key, so that a new compiler rebuilds GMP. A container's
+    # compiler cannot be seen from here, and Windows installs MSYS2 only on a
+    # cache miss.
+    - name: Find the compiler version
+      id: compiler
+      if: runner.os != 'Windows' && inputs.container == ''
+      shell: bash
+      run: |
+        compiler=gcc
+        if [ "$RUNNER_OS" = macOS ]; then compiler=clang; fi
+        version=$("$compiler" --version)
+        echo "version=$(printf '%s' "${version%%$'\n'*}" | tr -cs 'A-Za-z0-9.' -)" >> "$GITHUB_OUTPUT"
+
+    # The key covers the check scripts, which the build runs, so a cached copy has
+    # passed the current checks.
+    - name: Cache GMP
+      id: cache
+      uses: actions/cache@v6.1.0
+      with:
+        path: ${{ steps.prefix.outputs.prefix }}
+        key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}${{ steps.compiler.outputs.version }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/check-x86-64-baseline.sh', 'scripts/gmp-source.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
+
+    # MSYS2 ships rolling packages, and neither they nor this action are pinned.
+    # That is an accepted risk. The last step logs the versions that built this GMP.
+    - name: Set up MSYS2
+      if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        release: false
+        update: true
+        install: >-
+          msys/m4
+          msys/lzip
+          msys/patch
+          base-devel
+          mingw-w64-ucrt-x86_64-toolchain
+
+    - name: Build GMP (Windows)
+      if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      shell: msys2 {0}
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+      run: bash scripts/build-fat-gmp.sh "$PREFIX"
+
+    - name: Build GMP (Linux and macOS)
+      if: runner.os != 'Windows' && inputs.container == '' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then
+          sudo apt-get update -y -o Acquire::Retries=3
+          sudo apt-get install -y build-essential lzip m4
+        fi
+        scripts/build-fat-gmp.sh "$PREFIX"
+
+    - name: Export the GMP prefix
+      shell: bash
+      env:
+        PREFIX: ${{ steps.prefix.outputs.prefix }}
+      run: |
+        echo "CHIAVDF_GMP_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+        # A container has not built it yet, and prints this itself.
+        if [ -e "$PREFIX/share/chiavdf-gmp-build-info.txt" ]; then
+          cat "$PREFIX/share/chiavdf-gmp-build-info.txt"
+        fi

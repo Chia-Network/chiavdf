@@ -96,7 +96,8 @@ case "$(uname -s)-$(uname -m)" in
 esac
 
 if [ "$1" = --print-compiler ]; then
-  "$compiler" --version | head -n 1
+  version=$("$compiler" --version)
+  printf '%s\n' "${version%%$'\n'*}"
   exit 0
 fi
 

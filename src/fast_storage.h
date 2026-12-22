@@ -38,6 +38,7 @@ class FastStorage {
         std::cout << "Fast storage fully stopped.\n" << std::flush;
     }
 
+    // Each half-window (iter and iter + 2^15 of a 2^16 window) must be reported exactly once, because halves_done counts reports.
     void AddIntermediates(uint64_t iter) {
         int bucket = iter / (1 << 16);
         halves_done[bucket].fetch_add(1, std::memory_order_acq_rel);

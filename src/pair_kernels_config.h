@@ -5,6 +5,7 @@
 #if !defined(__SIZEOF_INT128__)
 #error "chiavdf requires unsigned __int128"
 #endif
+
 // Whether the ASIC client uses them by default. They are measured only on
 // Apple Silicon so far; elsewhere they are built and tested but off unless
 // vdf_proof_opts::pair_kernels turns them on.

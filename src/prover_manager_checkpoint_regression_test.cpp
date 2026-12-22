@@ -38,14 +38,26 @@ TEST(ProverManagerCheckpointRegressionTest, WaitsForCheckpointBeforeSchedulingSe
     ProverManager pm(D, &weso, &storage, 1, 1);
     pm.start();
 
+    integer L = root(-D, 4);
+    form y = f;
+    PulmarkReducer reducer;
+    for (int iteration = 1; iteration <= (1 << 16); ++iteration) {
+        nudupl_form(y, y, D, L);
+        reducer.reduce(y);
+        if (iteration % 10 == 0) {
+            *weso.GetForm(iteration, 0) = y;
+        }
+    }
+    weso.checkpoints[1] = y;
+
     MarkFirstWindowFinished(storage);
 
-    // The 1 s window checks that the event loop does not crash with SIGFPE
-    // before the checkpoint is populated.
+    // The 1 s window checks that the event loop does not schedule the window
+    // (and does not crash) before the worker reaches its end.
     std::this_thread::sleep_for(std::chrono::seconds(1));
-    EXPECT_EQ(pm.PendingSegmentsForTest(0), 0u);
 
     pm.stop();
+    EXPECT_EQ(pm.ScheduledItersForTest(0), 0u);
 }
 
 // After that early FastStorage finish, the same window must still prove once

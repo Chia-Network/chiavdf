@@ -47,7 +47,7 @@ runs:
         path: ${{ steps.prefix.outputs.prefix }}
         key: ${{ runner.os }}-${{ runner.arch }}-fat-gmp-${{ inputs.container }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('.github/actions/setup-fat-gmp/action.yml', 'scripts/build-fat-gmp.sh', 'scripts/check-fat-gmp.sh', 'scripts/check-x86-64-baseline.sh', 'scripts/gmp-source.sh', 'scripts/gmp-6.3.0-fat-isa.patch') }}
 
-    # MSYS2 ships rolling packages, so this action is pinned while they roll.
+    # MSYS2 ships rolling packages. The action is pinned; the packages are not.
     # The last step logs the versions that built this GMP.
     - name: Set up MSYS2
       if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'

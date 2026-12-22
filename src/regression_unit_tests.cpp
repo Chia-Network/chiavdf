@@ -10,6 +10,7 @@
 #include "parallel_prover_witness_test.cpp"
 #include "interruptable_prover_lifetime_test.cpp"
 #include "prover_manager_checkpoint_regression_test.cpp"
+#include "fast_storage_regression_test.cpp"
 #include "fastpow_nucomp_regression_test.cpp"
 #include "pair_kernels_regression_test.cpp"
 #include "reference_golden_regression_test.cpp"

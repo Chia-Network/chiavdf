@@ -57,7 +57,12 @@ $BundleExes = @(
 )
 
 # Paths under licenses/ in the zip and the install directory.
-$BundleLicenses = @('LICENSE', 'gmp/COPYING.LESSERv3')
+$BundleLicenses = @(
+    'LICENSE',
+    'gmp/COPYING.LESSERv3',
+    'gcc/COPYING.RUNTIME',
+    'mingw-w64/COPYING.MinGW-w64-runtime.txt'
+)
 
 $DllSourceDirs = @(
     (Join-Path $RepoRoot 'src/hw/libft4222')

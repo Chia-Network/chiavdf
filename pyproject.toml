@@ -37,6 +37,37 @@ uname -a
 """
 before-build = "python -m pip install --upgrade pip"
 
+[[tool.cibuildwheel.overrides]]
+select = "*-manylinux_riscv64"
+# manylinux_2_39_riscv64 is Rocky Linux 10, which has yum but no lzip package,
+# and EPEL has no riscv64 repository. Build lzip, which unpacks GMP's .tar.lz.
+before-all = """
+set -eu
+yum -y install boost-devel m4
+if ! command -v lzip >/dev/null 2>&1; then
+  lzip_dir=$(mktemp -d)
+  curl --fail --silent --show-error --location --retry 3 https://download.savannah.gnu.org/releases/lzip/lzip-1.26.tar.gz -o "$lzip_dir/lzip-1.26.tar.gz"
+  echo "641cf30961525cbe3b340cc883436c8854e9f5032f459f444de4782b621e6572  $lzip_dir/lzip-1.26.tar.gz" | sha256sum -c -
+  tar -xzf "$lzip_dir/lzip-1.26.tar.gz" -C "$lzip_dir"
+  (cd "$lzip_dir/lzip-1.26" && ./configure >/dev/null && make >/dev/null && make install >/dev/null)
+  rm -rf "$lzip_dir"
+fi
+if [ -z "${CHIAVDF_GMP_CACHE:-}" ]; then
+  {project}/scripts/build-fat-gmp.sh "$CHIAVDF_GMP_PREFIX"
+else
+  cache="/host$CHIAVDF_GMP_CACHE"
+  if [ -e "$cache/share/chiavdf-gmp-build-info.txt" ]; then
+    echo "Using the cached GMP"
+  else
+    {project}/scripts/build-fat-gmp.sh "$cache"
+  fi
+  cp -r "$cache" "$CHIAVDF_GMP_PREFIX"
+fi
+cat "$CHIAVDF_GMP_PREFIX/share/chiavdf-gmp-build-info.txt"
+cmake --version
+uname -a
+"""
+
 [tool.cibuildwheel.macos]
 build-verbosity = 0
 before-all = """

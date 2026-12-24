@@ -154,7 +154,7 @@ BUILD_VDF_CLIENT=N pip wheel .
 builds the CPU timelord client and related binaries.
 
 The Python wheel build uses GitHub Actions to build binary wheels for Linux
-(x86_64 and arm64), macOS (Intel and Apple Silicon), and Windows (x64), and
+(x86_64, arm64 and riscv64), macOS (Intel and Apple Silicon), and Windows (x64), and
 publishes them, plus a source distribution, to PyPI. See
 `.github/workflows/build.yml`. CMake uses the installed pybind11 package when
 available and falls back to

@@ -4,7 +4,7 @@
 #
 # x86_64 builds select their assembly routines from the CPU they run on
 # (--enable-fat plus scripts/gmp-6.3.0-fat-isa.patch). GMP has no such build for
-# ARM64, so there it has only the generic ones.
+# ARM64 and RISC-V, so there it has only the generic ones.
 #
 # Windows (MSYS2 UCRT64 shell), static: the wheels, the timelord, the C
 # libraries and the Rust crate. The MinGW runtime archives that libgmp.a needs
@@ -69,6 +69,11 @@ case "$(uname -s)-$(uname -m)" in
     fat=0
     # Names no CPU, so that configure does not pick routines for the build machine.
     platform_args=(--build=aarch64-unknown-linux-gnu)
+    ;;
+  Linux-riscv64)
+    fat=0
+    # Names no CPU, so that configure does not pick routines for the build machine.
+    platform_args=(--build=riscv64-unknown-linux-gnu)
     ;;
   Darwin-arm64)
     compiler=clang
